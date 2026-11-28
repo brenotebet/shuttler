@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Shuttler',
   slug: 'shuttler',
-  version: '1.2.0',
+  version: '1.2.1',
   scheme: 'shuttler',
   orientation: 'portrait',
   icon: './assets/icon.png',

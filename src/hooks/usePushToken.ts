@@ -26,8 +26,11 @@ export function usePushToken() {
 
     const registerToken = async () => {
       try {
-        let { status } = await Notifications.getPermissionsAsync();
-        if (status === 'undetermined') {
+        const current = await Notifications.getPermissionsAsync();
+        let { status } = current;
+        // Android 13+ reports a never-asked permission as 'denied' (with
+        // canAskAgain), never 'undetermined', so ask whenever we still can.
+        if (status !== 'granted' && current.canAskAgain) {
           ({ status } = await Notifications.requestPermissionsAsync());
         }
         if (status !== 'granted') return;
