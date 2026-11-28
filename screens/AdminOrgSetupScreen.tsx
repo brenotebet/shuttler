@@ -4,7 +4,7 @@
 // Tabs: Org Profile | Auth Settings | Stop Configuration | Billing
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/StackNavigator';
 import { ActivityIndicator, Alert, Clipboard, FlatList, Image, Keyboard, KeyboardAvoidingView, LayoutAnimation, Modal, Platform, ScrollView, Share, StyleSheet, Switch, TextInput, TouchableOpacity, View } from 'react-native'
 import { Text } from '../components/Text';
@@ -56,6 +56,8 @@ import { fetchLoopPath } from '../src/utils/directions';
 import { routePathKey, encodePath } from '../src/utils/routePath';
 import { pickDefaultRouteColor, stopsOnNoRoute } from '../src/utils/routeDisplay';
 import InfoBanner from '../components/InfoBanner';
+import { SetupGuideProvider, SetupGuideSpotlight, SetupGuideTip, useSetupGuide, useSetupGuideReport } from '../src/components/SetupGuide';
+import { MIN_STOPS_FOR_RIDERS } from '../src/utils/setupGuide';
 import { ONLINE_BUS_STALE_SECONDS } from '../src/constants/stops';
 
 type Tab = 'profile' | 'auth' | 'stops' | 'users' | 'billing' | 'ops';
@@ -1227,6 +1229,9 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
   const [isSaving, setIsSaving] = useState(false);
   const [routeEditorTarget, setRouteEditorTarget] = useState<{ route: Route; isNew: boolean } | null>(null);
 
+  const guide = useSetupGuide();
+  useSetupGuideReport({ stopsView: view, stopMode: mode }, { stopMode: 'list' });
+
   const [mapCollapsed, setMapCollapsed] = useState(false);
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -1570,6 +1575,8 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
           return (
             <TouchableOpacity
               key={seg.key}
+              ref={seg.key === 'stops' ? guide.target('openStopsView') : undefined}
+              onLayout={seg.key === 'stops' ? guide.relayout : undefined}
               style={[stopsUi.segment, active && stopsUi.segmentActive]}
               onPress={() => { resetDraft(); setView(seg.key); }}
               accessibilityRole="tab"
@@ -1629,6 +1636,8 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
                 <View style={stopsUi.panelHeader}>
                   <Text style={stopsUi.panelTitle}>Stops</Text>
                   <TouchableOpacity
+                    ref={guide.target('addFirstStop')}
+                    onLayout={guide.relayout}
                     style={[stopsUi.addBtn, { backgroundColor: primaryColor }]}
                     onPress={() => startAdd()}
                     accessibilityRole="button"
@@ -1658,6 +1667,17 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
                     style={{ marginBottom: 12 }}
                   />
                 )}
+
+                <SetupGuideTip
+                  steps={['routeAllStops']}
+                  action={{ label: 'Edit routes', onPress: () => setView('routes') }}
+                />
+                <SetupGuideTip
+                  steps={['addMoreStops']}
+                  action={stops.length >= MIN_STOPS_FOR_RIDERS
+                    ? { label: 'All added, make a route', onPress: () => setView('routes') }
+                    : undefined}
+                />
 
                 {stops.map((stop) => {
                   const used = routesUsing(stop.id);
@@ -1711,6 +1731,8 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
                       : <Text style={stopsUi.headerSaveText}>{mode === 'add' ? 'Add' : 'Save'}</Text>}
                   </TouchableOpacity>
                 </View>
+
+                <SetupGuideTip steps={['placeStop']} />
 
                 {/* 1. Where */}
                 <Text style={stopsUi.fieldLabel}>Location</Text>
@@ -1817,6 +1839,8 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
           <View style={stopsUi.panelHeader}>
             <Text style={stopsUi.panelTitle}>Routes</Text>
             <TouchableOpacity
+              ref={guide.target('newRoute')}
+              onLayout={guide.relayout}
               style={[stopsUi.addBtn, { backgroundColor: routes.length >= planLimits.maxRoutes ? GRAY_300 : primaryColor }]}
               onPress={startNewRoute}
               accessibilityRole="button"
@@ -1836,6 +1860,8 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
               <Icon name="chevron-right" size={18} color={primaryColor} />
             </TouchableOpacity>
           )}
+
+          <SetupGuideTip steps={['routeAllStops']} />
 
           {routes.map((route) => {
             const hours = getTodayScheduleText(route, new Date(), org?.timezone);
@@ -1918,6 +1944,10 @@ function RouteEditorModal({
   const { primaryColor } = useOrgTheme();
   const [draft, setDraft] = useState<Route>(route);
   const mapRef = useRef<MapView>(null);
+  useSetupGuideReport(
+    { routeEditor: { hasName: draft.name.trim().length > 0, stopCount: draft.stopIds.length } },
+    { routeEditor: null },
+  );
   const isDirty = JSON.stringify(draft) !== JSON.stringify(route);
 
   const routeStops = draft.stopIds
@@ -2013,6 +2043,7 @@ function RouteEditorModal({
         </View>
 
         <ScrollView contentContainerStyle={routeUi.body} keyboardShouldPersistTaps="handled">
+          <SetupGuideTip steps={['nameRoute', 'pickRouteStops', 'saveRoute']} />
           <Text style={stopsUi.fieldLabel}>Route name</Text>
           <TextInput
             style={styles.input}
@@ -2321,6 +2352,8 @@ function UsersTab() {
   const [savingRoute, setSavingRoute] = useState<string | null>(null);
   const [personTarget, setPersonTarget] = useState<OrgMember | null>(null);
   const [showInvite, setShowInvite] = useState(false);
+  const guide = useSetupGuide();
+  useSetupGuideReport({ inviteSheetOpen: showInvite }, { inviteSheetOpen: false });
   const [memberFilter, setMemberFilter] = useState<'staff' | 'riders' | 'parents'>('staff');
   const [search, setSearch] = useState('');
   // Invite controls — must stay above all early returns
@@ -2559,7 +2592,13 @@ function UsersTab() {
   };
 
   const handleShareInvite = () => {
-    Share.share({ message: INVITE_MESSAGES[inviteRole] }).catch(() => {});
+    const role = inviteRole;
+    Share.share({ message: INVITE_MESSAGES[role] })
+      .then((result) => {
+        // Moves the setup guide on; a cancelled share sheet doesn't count.
+        if (role === 'driver' && result.action === Share.sharedAction) guide.markDriverInviteShared();
+      })
+      .catch(() => {});
   };
 
   const handleCopyId = () => {
@@ -2703,6 +2742,8 @@ function UsersTab() {
           <Text style={usersStyles.headerSub}>{approvedMembers.length} member{approvedMembers.length === 1 ? '' : 's'}</Text>
         </View>
         <TouchableOpacity
+          ref={guide.target('tapInvite')}
+          onLayout={guide.relayout}
           style={[usersStyles.inviteHeaderBtn, { backgroundColor: primaryColor }]}
           onPress={() => setShowInvite(true)}
           accessibilityRole="button"
@@ -2796,6 +2837,7 @@ function UsersTab() {
       <View style={pickerSheetStyles.handle} />
       <Text style={pickerSheetStyles.title}>Invite people</Text>
       <Text style={pickerSheetStyles.subtitle}>Pick who you're inviting, then share the message.</Text>
+      <SetupGuideTip steps={['shareInvite']} style={{ marginTop: 12 }} />
 
       <View style={usersStyles.roleChips}>
         {INVITE_ROLE_LABELS.map(({ key, label, icon }) => {
@@ -4267,16 +4309,49 @@ const opsStyles = StyleSheet.create({
 
 // ---- Main Screen ----
 
+// The outer screen only sets up the setup guide (see src/components/SetupGuide),
+// so everything in the body, the tab bar included, can point the guide at its buttons.
 export default function AdminOrgSetupScreen() {
-  const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'AdminOrgSetup'>>();
+  const { org: setupOrg } = useOrg();
+  const { user } = useAuth();
+  const isFocused = useIsFocused();
+  const progress = useOrgSetupProgress();
+  const [initialTab] = useState<Tab>(
+    route.params?.initialTab ?? ((setupOrg?.stops?.length ?? 0) === 0 ? 'stops' : 'profile'),
+  );
+  return (
+    <SetupGuideProvider
+      orgId={setupOrg?.orgId}
+      uid={user?.uid}
+      stopCount={setupOrg?.stops?.length ?? 0}
+      routeCount={setupOrg?.routes?.length ?? 0}
+      unroutedStopCount={(setupOrg?.routes?.length ?? 0) > 0 ? stopsOnNoRoute(setupOrg?.stops ?? [], setupOrg?.routes ?? []).length : 0}
+      hasDriver={progress.isReady ? progress.steps.find((st) => st.key === 'users')?.done ?? false : null}
+      initialTab={initialTab}
+      replay={route.params?.startGuide === true}
+      visible={isFocused}
+    >
+      <AdminOrgSetupBody initialTab={initialTab} progress={progress} />
+    </SetupGuideProvider>
+  );
+}
+
+function AdminOrgSetupBody({
+  initialTab,
+  progress,
+}: {
+  initialTab: Tab;
+  progress: ReturnType<typeof useOrgSetupProgress>;
+}) {
+  const navigation = useNavigation();
   const { org: setupOrg } = useOrg();
   const { primaryColor } = useOrgTheme();
   useFirstLoginOnboarding();
-  const [activeTab, setActiveTab] = useState<Tab>(
-    route.params?.initialTab ?? ((setupOrg?.stops?.length ?? 0) === 0 ? 'stops' : 'profile'),
-  );
-  const { doneCount, total, pct, tabStatus } = useOrgSetupProgress();
+  const [activeTab, setActiveTab] = useState<Tab>(initialTab);
+  const { doneCount, total, pct, tabStatus } = progress;
+  const guide = useSetupGuide();
+  useSetupGuideReport({ tab: activeTab });
 
   const tabs: { key: Tab; icon: string; label: string }[] = [
     { key: 'profile', icon: 'business', label: 'Profile' },
@@ -4335,6 +4410,8 @@ export default function AdminOrgSetupScreen() {
           {tabs.map((t) => (
             <TouchableOpacity
               key={t.key}
+              ref={t.key === 'stops' ? guide.target('openStopsTab') : t.key === 'users' ? guide.target('openUsersTab') : undefined}
+              onLayout={t.key === 'stops' || t.key === 'users' ? guide.relayout : undefined}
               style={[styles.tabBarItem, activeTab === t.key && styles.tabBarItemActive, activeTab === t.key && { borderBottomColor: primaryColor }]}
               onPress={() => setActiveTab(t.key)}
             >
@@ -4369,6 +4446,7 @@ export default function AdminOrgSetupScreen() {
         {activeTab === 'ops' && <OperationsTab />}
         {activeTab === 'billing' && <BillingTab />}
       </KeyboardAvoidingView>
+      <SetupGuideSpotlight />
     </ScreenContainer>
   );
 }

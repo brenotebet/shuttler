@@ -67,7 +67,9 @@ import { fetchDirections } from '../src/utils/directions';
 import InfoBanner from '../components/InfoBanner';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import { STUDENT_REQUEST_TTL_MS, FRESHNESS_WINDOW_SECONDS, LATE_UPDATE_LABEL_SECONDS } from '../src/constants/stops';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useRoleTour, useRoleTourReport } from '../src/components/RoleTour';
+import type { RoleTourTarget } from '../src/utils/roleTour';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/StackNavigator';
 import { useOrg, Route } from '../src/org/OrgContext';
@@ -757,7 +759,29 @@ export default function MapScreen() {
   // Same pop-in as the bus card, replayed for each new stop so switching
   // stops reads as a new card. Every way of closing it animates out.
   const stopCard = usePresence(selectedStopCardId && !selectedBusId ? selectedStopCardId : null, { replayOnChange: true });
-  const closeStopCard = () => setSelectedStopCardId(null);
+  // Where the camera was before a stop tap zoomed in (see zoomToStop), so
+  // dismissing the card can put it back. Cleared once the rider drags or
+  // pinches the map, or taps a bus: then the camera stays where it is.
+  const preStopZoomRef = useRef<{ region: Region; mode: CameraMode } | null>(null);
+  const closeStopCard = () => {
+    setSelectedStopCardId(null);
+    const saved = preStopZoomRef.current;
+    preStopZoomRef.current = null;
+    if (!saved) return;
+    if (saved.mode === 'followRide' && rideActive) {
+      setCameraMode('followRide');
+      fitActiveRide();
+      return;
+    }
+    setCameraMode(saved.mode === 'followRide' ? 'free' : saved.mode);
+    markProgrammaticMove();
+    mapRef.current?.animateToRegion(saved.region, FOLLOW_RETARGET_MS);
+  };
+  // The card can also close without closeStopCard (a request, a route
+  // switch): drop the saved view so it can't be restored later by mistake.
+  useEffect(() => {
+    if (!selectedStopCardId) preStopZoomRef.current = null;
+  }, [selectedStopCardId]);
   useEffect(() => {
     const r = regionRef.current ?? region ?? INITIAL_REGION;
     if (r) updateStopLabels(r as any);
@@ -866,6 +890,8 @@ export default function MapScreen() {
     { enter: 'fade' },
   );
   const parentCta = usePresence(role === 'parent' && childProfiles.length === 0 && !rideActive && !selectedBusId, { enter: 'fade' });
+  const mapFocused = useIsFocused();
+  const tour = useRoleTour();
   const childPill = usePresence(role === 'parent' && selectedChild && !rideActive && !selectedBusId ? selectedChild : null, { enter: 'fade' });
   const mapTips = usePresence(!rideActive && !showLocationList && !selectedBusId && !selectedStopCardId, { enter: 'fade' });
 
@@ -1073,16 +1099,57 @@ export default function MapScreen() {
     let mounted = true;
     let unsubBus: (() => void) | undefined;
     let locationSub: Location.LocationSubscription | null = null;
+    let watchStarting = false;
+
+    const startLocationWatch = async () => {
+      if (locationSub || watchStarting) return;
+      watchStarting = true;
+      try {
+        const sub = await Location.watchPositionAsync(
+          // Riders only need ~stop-radius accuracy for the proximity check —
+          // Balanced is a large battery saving over BestForNavigation here.
+          { accuracy: Location.Accuracy.Balanced },
+          (pos) => {
+            // Only store readings with acceptable accuracy to prevent a bad initial
+            // fix from falsely triggering the "outside service area" boundary check.
+            const acc = pos.coords.accuracy;
+            if (acc !== null && acc > 100) return;
+            userLocRef.current = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+          },
+        );
+        if (!mounted) { sub.remove(); return; }
+        locationSub = sub;
+      } finally {
+        watchStarting = false;
+      }
+    };
+
+    // The rider may change location access in Settings while the app is in
+    // the background. Re-read it on return so the banner and the location
+    // watch match what's allowed now.
+    const appStateSub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      Location.getForegroundPermissionsAsync()
+        .then(({ status }) => {
+          if (!mounted) return;
+          if (status === 'granted') {
+            setLocationPermDenied(false);
+            startLocationWatch().catch(() => {});
+          } else {
+            setLocationPermDenied(true);
+          }
+        })
+        .catch(() => {});
+    });
 
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (!mounted) return;
-      if (status !== 'granted') {
-        setLocationPermDenied(true);
-        return;
-      }
-      setLocationPermDenied(false);
+      const granted = status === 'granted';
 
+      // The initial view doesn't need the rider's location, so set it before
+      // the permission check. Otherwise a denied permission leaves `region`
+      // null and the screen stuck on its loading spinner.
       if (!didInitialFitRef.current) {
         didInitialFitRef.current = true;
         setRegion(INITIAL_REGION);
@@ -1090,24 +1157,16 @@ export default function MapScreen() {
 
         setTimeout(() => {
           const points = stops.map((s) => ({ latitude: s.latitude, longitude: s.longitude }));
-          if (points.length) fitToPoints(points, 'followUser', 0.01);
+          if (points.length) fitToPoints(points, granted ? 'followUser' : 'overview', 0.01);
         }, 10);
       }
 
-      const sub = await Location.watchPositionAsync(
-        // Riders only need ~stop-radius accuracy for the proximity check —
-        // Balanced is a large battery saving over BestForNavigation here.
-        { accuracy: Location.Accuracy.Balanced },
-        (pos) => {
-          // Only store readings with acceptable accuracy to prevent a bad initial
-          // fix from falsely triggering the "outside service area" boundary check.
-          const acc = pos.coords.accuracy;
-          if (acc !== null && acc > 100) return;
-          userLocRef.current = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-        },
-      );
-      if (!mounted) { sub.remove(); return; }
-      locationSub = sub;
+      if (!granted) {
+        setLocationPermDenied(true);
+        return;
+      }
+      setLocationPermDenied(false);
+      await startLocationWatch();
     })();
 
     // Stall watchdog: drivers write every few seconds, so a feed that showed
@@ -1387,6 +1446,7 @@ export default function MapScreen() {
       if (resubscribeTimer) clearTimeout(resubscribeTimer);
       if (unsubBus) unsubBus();
       if (locationSub) locationSub.remove();
+      appStateSub.remove();
       if (forceTracksTimerRef.current) clearTimeout(forceTracksTimerRef.current);
     };
     // Keyed on the org only. The one-time initial fit reads the latest region
@@ -2066,12 +2126,45 @@ export default function MapScreen() {
     return () => clearTimeout(timer);
   }, [request?.status, request?.confirmationExpiresAtMs, requestId, orgId]);
 
+  // Zoom in on a tapped stop. The stop card sits at the top of the screen,
+  // so the camera centers a little north of the stop to keep the pin in the
+  // lower-middle of the map, below the card. Never zooms out: if the rider
+  // is already closer than STOP_ZOOM_DELTA, their zoom is kept.
+  const STOP_ZOOM_DELTA = 0.006;
+  const zoomToStop = (stop: { latitude: number; longitude: number }) => {
+    const current = regionRef.current;
+    const latDelta = Math.min(current?.latitudeDelta ?? STOP_ZOOM_DELTA, STOP_ZOOM_DELTA);
+    const lonDelta = Math.min(current?.longitudeDelta ?? STOP_ZOOM_DELTA, STOP_ZOOM_DELTA);
+    // Remember the view from before the first stop tap only, so hopping
+    // between stops and then closing returns to the original view.
+    if (!preStopZoomRef.current && current) {
+      preStopZoomRef.current = { region: current, mode: cameraMode };
+    }
+    // A one-off framing: stop following a bus or ride so the camera
+    // doesn't get pulled away from the stop (Fit brings the ride back).
+    setCameraMode('free');
+    markProgrammaticMove();
+    mapRef.current?.animateToRegion(
+      clampToBounds(
+        {
+          latitude: stop.latitude + latDelta * 0.12,
+          longitude: stop.longitude,
+          latitudeDelta: latDelta,
+          longitudeDelta: lonDelta,
+        },
+        CLAMP_BOUNDS,
+      ),
+      FOLLOW_RETARGET_MS,
+    );
+  };
+
   const handleBusPress = async (id: string) => {
     const loc = busLocations[id];
     if (!loc) return;
 
     setSelectedBusId(id);
     setSelectedStopCardId(null);
+    preStopZoomRef.current = null;
     setShowLocationList(false);
 
     // Zoom in on the bus now, then follow it while its card is open (see
@@ -2302,6 +2395,15 @@ const handleConfirmSheetConfirm = async () => {
 
   // Org hasn't configured stops + boundaries yet — show a friendly placeholder
   const orgReady = !!(org && org.mapBoundingBox && (org.stops?.length ?? 0) >= 2);
+
+  // First-login tour: which of its controls are on screen right now.
+  const tourTargets: RoleTourTarget[] = ['mapButtons'];
+  if (searchBar.value) tourTargets.push('requestBar');
+  if (parentCta.value) tourTargets.push('linkChild');
+  if (childPill.value) tourTargets.push('childPill');
+  if (orgRoutes.length > 1 && !rideActive) tourTargets.push('routeFilter');
+  useRoleTourReport(mapFocused && orgReady && !!region && ownRequestReady, tourTargets);
+
   if (org && !orgReady) {
     return (
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.notReadyContainer}>
@@ -2330,6 +2432,10 @@ const handleConfirmSheetConfirm = async () => {
     outputRange: [0, cardLift],
   });
   const topOverlay = insets.top + 12;
+  // Warning banners sit below the search bar and status pill. The container
+  // doesn't pad the top safe area, so a fixed offset hides them behind the
+  // status bar.
+  const bannerTop = topOverlay + (role === 'parent' ? 156 : 110);
 
 
   const fabBottom = insets.bottom + 18;
@@ -2342,6 +2448,8 @@ const handleConfirmSheetConfirm = async () => {
           style={[styles.chromeLayer, { zIndex: 100, elevation: 5 }, presenceStyle(searchBar.anim, { rise: -6, scale: 1 })]}
         >
           <TouchableOpacity
+            ref={tour.target('requestBar')}
+            onLayout={tour.relayout}
             style={[styles.searchContainer, { top: role === 'parent' ? topOverlay + 46 : topOverlay, borderColor: primaryColor + '30', shadowColor: primaryColor }, (!busOnline || !serviceIsOpen) && styles.searchContainerOffline]}
             onPress={() => {
               if (!serviceIsOpen) {
@@ -2372,6 +2480,7 @@ const handleConfirmSheetConfirm = async () => {
           style={[styles.chromeLayer, { zIndex: 90, elevation: 4 }, presenceStyle(parentCta.anim, { rise: -6, scale: 1 })]}
         >
           <TouchableOpacity
+            ref={tour.target('linkChild')}
             style={[styles.parentCtaCard, { top: topOverlay }]}
             onPress={() => navigation.navigate('ParentChildLink')}
             activeOpacity={0.85}
@@ -2393,6 +2502,7 @@ const handleConfirmSheetConfirm = async () => {
           style={[styles.chromeLayer, { zIndex: 90, elevation: 3 }, presenceStyle(childPill.anim, { rise: -6, scale: 1 })]}
         >
           <TouchableOpacity
+            ref={tour.target('childPill')}
             style={[styles.activeChildPill, { top: topOverlay, borderColor: primaryColor + '40' }]}
             onPress={() => childProfiles.length > 1 && setShowChildPicker(true)}
             activeOpacity={childProfiles.length > 1 ? 0.7 : 1}
@@ -2560,6 +2670,7 @@ const handleConfirmSheetConfirm = async () => {
           // which the programmatic-move window would otherwise swallow.
           if (details?.isGesture || (!isProgrammaticMove() && userInteractingRef.current)) {
             setCameraMode('free');
+            preStopZoomRef.current = null;
           }
         }}
       >
@@ -2598,6 +2709,7 @@ const handleConfirmSheetConfirm = async () => {
                 setShowLocationList(false);
                 setGroupChooser(null);
                 setSelectedStopCardId(stop.id);
+                zoomToStop(stop);
               }}
             >
               <MapMarker
@@ -2779,7 +2891,7 @@ const handleConfirmSheetConfirm = async () => {
       </MapView>
 
       {locationPermDenied && (
-        <View style={styles.locationDeniedBanner}>
+        <View style={[styles.locationDeniedBanner, { top: bannerTop }]}>
           <Icon name="location-off" size={20} color={WHITE} />
           <Text style={styles.locationDeniedText}>Location access is off</Text>
           <TouchableOpacity
@@ -2793,7 +2905,8 @@ const handleConfirmSheetConfirm = async () => {
       )}
 
       {org?.subscriptionStatus === 'past_due' && (
-        <View style={styles.pastDueBanner}>
+        // Stacks under the location banner when both show.
+        <View style={[styles.pastDueBanner, { top: bannerTop + (locationPermDenied ? 56 : 0) }]}>
           <Icon name="warning" size={15} color="#7c2d12" />
           <Text style={styles.pastDueBannerText}>
             Service may be interrupted — contact your administrator.
@@ -2802,6 +2915,8 @@ const handleConfirmSheetConfirm = async () => {
       )}
 
       <Animated.View
+        ref={tour.target('mapButtons')}
+        onLayout={tour.relayout}
         pointerEvents="box-none"
         style={[
           styles.fabWrapBottomLeft,
@@ -2885,6 +3000,7 @@ const handleConfirmSheetConfirm = async () => {
           ]}
         >
           <TouchableOpacity
+            ref={tour.target('routeFilter')}
             style={[styles.watchingFab, {
               borderColor: (watchedRoutes.length === 1 ? watchedRoutes[0].color ?? primaryColor : GRAY_300) + '88',
             }]}
@@ -3562,8 +3678,8 @@ const styles = StyleSheet.create({
 
   pastDueBanner: {
     position: 'absolute',
-    top: 52,
-    alignSelf: 'center',
+    left: 20,
+    right: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -3585,8 +3701,8 @@ const styles = StyleSheet.create({
   },
   locationDeniedBanner: {
     position: 'absolute',
-    top: 12,
-    alignSelf: 'center',
+    left: 20,
+    right: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

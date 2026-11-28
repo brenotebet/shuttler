@@ -23,6 +23,7 @@ import { useAccessibility } from '../src/contexts/AccessibilityContext';
 import { useProfileStatus } from '../src/hooks/useProfileStatus';
 import { FEEDBACK_ENABLED_KEY } from '../src/components/PickupConfirmModal';
 import type { RootStackParamList } from '../navigation/StackNavigator';
+import { useRoleTour } from '../src/components/RoleTour';
 
 export default function StudentMenuScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -30,6 +31,7 @@ export default function StudentMenuScreen() {
   const { primaryColor } = useOrgTheme();
   const { org, clearOrg } = useOrg();
   const isParent = role === 'parent';
+  const tour = useRoleTour();
   const firstName = displayName?.split(' ')[0] ?? null;
   const { fontScale } = useAccessibility();
   const profileStatus = useProfileStatus();
@@ -178,6 +180,18 @@ export default function StudentMenuScreen() {
           description={isParent ? 'Guide for parents tracking the shuttle' : 'Step-by-step guide to requesting a ride'}
           onPress={() => navigation.navigate('HowToUse', { role: isParent ? 'parent' : 'student' })}
         />
+
+        {tour.canReplay && (
+          <MenuItem
+            icon="assistant-direction"
+            title="Show me around"
+            description="A quick tour of the map"
+            onPress={() => {
+              tour.replay();
+              navigation.navigate('StudentHome', { screen: 'Map', params: {} });
+            }}
+          />
+        )}
 
         <MenuItem
           icon="mail-outline"
