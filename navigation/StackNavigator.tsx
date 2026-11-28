@@ -55,7 +55,7 @@ export type RootStackParamList = {
   DriverHistory: undefined;
   AdminDriver: undefined;
   AdminDashboard: undefined;
-  AdminOrgSetup: { initialTab?: 'profile' | 'auth' | 'stops' | 'users' | 'ops' | 'billing' } | undefined;
+  AdminOrgSetup: { initialTab?: 'profile' | 'auth' | 'stops' | 'users' | 'ops' | 'billing'; startGuide?: boolean } | undefined;
   AdminAnalytics: undefined;
   AdminChat: undefined;
   Profile: undefined;

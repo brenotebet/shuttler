@@ -47,6 +47,10 @@ export function useFirstLoginOnboarding() {
     // and navigation would be invisible or race against the screen appearing.
     if (!user || !org || !onboardingRole || didNavigate.current || initializing || isLoadingOrg) return;
 
+    // Riders, parents and drivers get the on-screen tour instead of these
+    // slides (src/components/RoleTour.tsx). The slides stay in the Menu.
+    if (onboardingRole !== 'admin') return;
+
     // Deliberately not role-scoped: a role stack switch (e.g. cache reporting
     // 'student' before the server confirms 'admin') remounts this hook fresh
     // with a new `didNavigate` ref, so a role-specific key would let the

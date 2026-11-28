@@ -4,7 +4,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Alert, Modal, View, StyleSheet, TouchableOpacity, Animated, ScrollView, ActivityIndicator, Linking, TextInput, Platform } from 'react-native'
 import { Text } from '../components/Text';
 import InfoBanner from '../components/InfoBanner';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useRoleTour, useRoleTourReport } from '../src/components/RoleTour';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/StackNavigator';
 import * as Location from 'expo-location';
@@ -1158,6 +1159,25 @@ export default function DriverScreen() {
   const breakRowVisible = isSharing && (isOnBreak || canTakeBreak);
   const headerHeight = (breakRowVisible ? 112 : 74) + (isSharing ? 38 : 0) + insets.top;
 
+  // First-login tour. The cards it points at can be below the fold, so
+  // scroll each one up under the header before it's highlighted.
+  const tour = useRoleTour();
+  const driverFocused = useIsFocused();
+  useRoleTourReport(driverFocused, ['shareToggle', 'currentStop', 'routeProgress']);
+  const scrollRef = useRef<ScrollView>(null);
+  const tourCardY = useRef<{ currentStop?: number; routeProgress?: number }>({});
+  const tourTarget = tour.step?.target;
+  useEffect(() => {
+    if (tourTarget !== 'currentStop' && tourTarget !== 'routeProgress') return;
+    const y = tourCardY.current[tourTarget];
+    if (y == null) return;
+    // Instant, under the dim: an animated scroll makes the highlight chase the card.
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - headerHeight - 12), animated: false });
+    const t = setTimeout(tour.relayout, 50);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tourTarget]);
+
   return (
     <SafeAreaView edges={['left', 'right']} style={styles.root}>
       {/* Break duration picker modal */}
@@ -1208,6 +1228,7 @@ export default function DriverScreen() {
             )}
           </View>
           <TouchableOpacity
+          ref={tour.target('shareToggle')}
           style={[styles.shareButton, { backgroundColor: primaryColor }, isToggling && styles.shareButtonDisabled]}
           disabled={isToggling}
           onPress={async () => {
@@ -1400,7 +1421,7 @@ export default function DriverScreen() {
         )}
       </View>
 
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: headerHeight + 12, paddingBottom: 140 }]}>
+      <ScrollView ref={scrollRef} contentContainerStyle={[styles.scrollContent, { paddingTop: headerHeight + 12, paddingBottom: 140 }]}>
         {authRole === 'admin' && org?.reviewStatus === 'pending' && (
           <InfoBanner
             variant="warning"
@@ -1464,7 +1485,12 @@ export default function DriverScreen() {
           />
         )}
 
-        <View style={styles.cardLarge}>
+        <View
+          ref={tour.target('currentStop')}
+          collapsable={false}
+          onLayout={(e) => { tourCardY.current.currentStop = e.nativeEvent.layout.y; }}
+          style={styles.cardLarge}
+        >
           <Text style={styles.cardTitle}>Current Stop</Text>
           <Text style={[styles.cardMainValue, { color: primaryColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65}>
             {nearestStop?.name ?? (driverCoords ? 'En route…' : 'Waiting for location...')}
@@ -1494,7 +1520,12 @@ export default function DriverScreen() {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.card}>
+        <View
+          ref={tour.target('routeProgress')}
+          collapsable={false}
+          onLayout={(e) => { tourCardY.current.routeProgress = e.nativeEvent.layout.y; }}
+          style={styles.card}
+        >
           <Text style={styles.cardTitle}>Route Progress</Text>
 
           {needsRouteChoice && (

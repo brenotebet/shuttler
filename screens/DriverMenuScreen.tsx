@@ -5,6 +5,8 @@ import { TouchableOpacity, View, StyleSheet, Alert, ScrollView, Linking } from '
 import { Text } from '../components/Text';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useRoleTour } from '../src/components/RoleTour';
 import { RootStackParamList } from '../navigation/StackNavigator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -46,10 +48,13 @@ function SetupChecklist({
   orgId,
   primaryColor,
   onNavigate,
+  onStartGuide,
 }: {
   orgId: string;
   primaryColor: string;
   onNavigate: (tab: OrgSetupTabKey) => void;
+  /** Opens Org Setup with the interactive setup guide running. */
+  onStartGuide: () => void;
 }) {
   const [dismissed, setDismissed] = useState<boolean | null>(null);
   const storageKey = `setup_checklist_dismissed_${orgId}`;
@@ -122,11 +127,35 @@ function SetupChecklist({
           <Icon name="chevron-right" size={18} color={GRAY_400} />
         </TouchableOpacity>
       )}
+
+      <TouchableOpacity
+        style={[checklistStyles.guideBtn, { borderColor: `${primaryColor}40`, backgroundColor: `${primaryColor}0d` }]}
+        onPress={onStartGuide}
+        accessibilityRole="button"
+        accessibilityHint="Opens Org Setup and points out each step"
+      >
+        <Icon name="assistant-direction" size={16} color={primaryColor} />
+        <Text style={[checklistStyles.guideBtnText, { color: primaryColor }]}>Walk me through it</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
 const checklistStyles = StyleSheet.create({
+  guideBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  guideBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
   card: {
     backgroundColor: WHITE,
     borderRadius: 14,
@@ -206,6 +235,9 @@ const checklistStyles = StyleSheet.create({
 
 export default function DriverMenuScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  // The driver tabs (see tabs/DriverTabs.tsx) aren't typed; this reaches the Live tab.
+  const tabNavigation = useNavigation<BottomTabNavigationProp<{ LiveLocation: undefined }>>();
+  const tour = useRoleTour();
   const { primaryColor } = useOrgTheme();
   const { logout: clearDriverContext } = useDriver();
   useFirstLoginOnboarding();
@@ -372,6 +404,28 @@ export default function DriverMenuScreen() {
       onPress={() => navigation.navigate('HowToUse', { role: role === 'admin' ? 'admin' : 'driver' })}
     />
   );
+  // Admins only. Always here, unlike the Getting Started card, which goes
+  // away once dismissed or once setup is done.
+  // Drivers only (admins have the Setup Guide). Starts the tour on the Live tab.
+  const showMeAroundItem = tour.canReplay ? (
+    <MenuItem
+      icon="assistant-direction"
+      title="Show me around"
+      description="A quick tour of the driver screen"
+      onPress={() => {
+        tour.replay();
+        tabNavigation.navigate('LiveLocation');
+      }}
+    />
+  ) : null;
+  const setupGuideItem = (
+    <MenuItem
+      icon="assistant-direction"
+      title="Setup Guide"
+      description="Walk through adding stops, a route, and a driver"
+      onPress={() => navigation.navigate('AdminOrgSetup', { startGuide: true })}
+    />
+  );
   const getHelpItem = (
     <MenuItem
       icon="mail-outline"
@@ -429,6 +483,7 @@ export default function DriverMenuScreen() {
           orgId={org.orgId}
           primaryColor={primaryColor}
           onNavigate={(tab) => navigation.navigate('AdminOrgSetup', { initialTab: tab })}
+          onStartGuide={() => navigation.navigate('AdminOrgSetup', { startGuide: true })}
         />
       ) : null}
 
@@ -457,6 +512,7 @@ export default function DriverMenuScreen() {
 
           <MenuSectionLabel label="Help" />
           {howToUseItem}
+          {setupGuideItem}
           {getHelpItem}
           {legalItem}
 
@@ -479,6 +535,7 @@ export default function DriverMenuScreen() {
 
           <MenuSectionLabel label="Help" />
           {howToUseItem}
+          {showMeAroundItem}
           {getHelpItem}
           {legalItem}
 
