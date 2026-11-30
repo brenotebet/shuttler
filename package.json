@@ -19,7 +19,8 @@
     "test": "jest",
     "test:coverage": "jest --coverage",
     "test:rules": "npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-shuttler \"jest -c jest.rules.config.js\"",
-    "simulate": "node scripts/simulate-buses.js"
+    "simulate": "node scripts/simulate-buses.js",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@expo/ngrok": "^4.1.3",
@@ -86,6 +87,7 @@
     "@types/supertest": "^7.2.0",
     "jest": "^30.3.0",
     "jest-expo": "~54.0.0",
+    "patch-package": "^8.0.0",
     "supertest": "^7.2.2",
     "ts-jest": "^29.4.6",
     "typescript": "~5.9.2"

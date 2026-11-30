@@ -1,0 +1,44 @@
+diff --git a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapMarker.java b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapMarker.java
+index b755f9b..a915ace 100644
+--- a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapMarker.java
++++ b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapMarker.java
+@@ -406,6 +406,14 @@ public class MapMarker extends MapFeature {
+     if (!(child instanceof MapCallout)) {
+       hasCustomMarkerView = true;
+       updateTracksViewChanges();
++      // Shuttler patch: the child is often laid out after it's added, by
++      // which time tracksViewChanges may be off, so the marker kept the
++      // empty first drawing. Redraw once whenever the content's bounds change.
++      child.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
++        if (r - l != or - ol || b - t != ob - ot) {
++          update(true);
++        }
++      });
+     }
+     update(true);
+   }
+@@ -522,8 +530,22 @@ public class MapMarker extends MapFeature {
+   }
+ 
+   private Bitmap createDrawable() {
+-    int width = this.width <= 0 ? 100 : this.width;
+-    int height = this.height <= 0 ? 100 : this.height;
++    int width = this.width;
++    int height = this.height;
++    // Shuttler patch: under the New Architecture the size is never reported
++    // through updateExtraData (no shadow nodes), so width/height stay 0 and
++    // every custom marker was drawn into a fixed 100x100 px bitmap, cutting
++    // it off. Fall back to the laid-out bounds of the marker's own children.
++    if (width <= 0 || height <= 0) {
++      for (int i = 0; i < getChildCount(); i++) {
++        View child = getChildAt(i);
++        if (child instanceof MapCallout) continue;
++        width = Math.max(width, child.getRight());
++        height = Math.max(height, child.getBottom());
++      }
++    }
++    if (width <= 0) width = 100;
++    if (height <= 0) height = 100;
+     this.buildDrawingCache();
+ 
+     // Do not create the doublebuffer-bitmap each time. reuse it to save memory.
