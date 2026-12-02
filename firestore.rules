@@ -37,8 +37,21 @@ service cloud.firestore {
       return get(userDocPath(orgId, request.auth.uid)).data.get('approvalStatus', 'approved') == 'approved';
     }
 
+    // An email/password session counts as a member only once its address is
+    // verified. Otherwise anyone could register any@<allowed-domain> without
+    // owning that inbox and read the org's buses and riders straight from
+    // Firestore — the app's EmailVerification screen only stops the app.
+    // Google, Apple, phone and SSO sessions are vouched for by their provider.
+    // A member can still read their own doc (see /users), so the app shows
+    // the verify screen instead of signing them out.
+    function emailVerifiedIfPassword() {
+      return request.auth.token.firebase.sign_in_provider != 'password'
+        || request.auth.token.email_verified == true;
+    }
+
     function myRole(orgId) {
-      return signedIn() && hasUserDoc(orgId, request.auth.uid) && sessionAllowedInOrg(orgId)
+      return signedIn() && emailVerifiedIfPassword()
+          && hasUserDoc(orgId, request.auth.uid) && sessionAllowedInOrg(orgId)
           && isApproved(orgId)
         ? get(userDocPath(orgId, request.auth.uid)).data.role
         : null;
@@ -53,7 +66,8 @@ service cloud.firestore {
     }
 
     function isMember(orgId) {
-      return signedIn() && hasUserDoc(orgId, request.auth.uid) && sessionAllowedInOrg(orgId)
+      return signedIn() && emailVerifiedIfPassword()
+        && hasUserDoc(orgId, request.auth.uid) && sessionAllowedInOrg(orgId)
         && isApproved(orgId);
     }
 

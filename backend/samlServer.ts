@@ -65,6 +65,7 @@ import {
   socialSignInRejection,
   ssoActivationRejection,
   ssoUid,
+  unverifiedEmailRejection,
 } from './authPolicy';
 
 /**
@@ -101,6 +102,9 @@ Sentry.init({
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const API_BASE_URL = (process.env.API_BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const INTERNAL_SECRET = process.env.INTERNAL_SECRET || '';
+// Org-admin API requires a verified email for email/password sessions. Staged:
+// turn on together with the emailVerifiedIfPassword firestore.rules deploy.
+const REQUIRE_VERIFIED_EMAIL = process.env.REQUIRE_VERIFIED_EMAIL === 'true';
 
 // Catches the case where API_BASE_URL isn't set in a deployed environment and
 // silently falls back to the localhost default above — any SAML SP URLs built
@@ -418,6 +422,12 @@ async function requireOrgAdmin(req: Request, res: Response, next: Function) {
       // leftover password/Google login here.
       const sessionError = orgSessionRejection(orgDoc.data()!.authMethod, claims?.firebase?.sign_in_provider);
       if (sessionError) return res.status(403).json({ error: sessionError });
+      // Off until REQUIRE_VERIFIED_EMAIL=true, which is set when the matching
+      // firestore.rules deploy — see backend/report-unverified-users.js.
+      if (REQUIRE_VERIFIED_EMAIL) {
+        const emailError = unverifiedEmailRejection(claims?.firebase?.sign_in_provider, claims?.email_verified);
+        if (emailError) return res.status(403).json({ error: emailError, code: 'email_not_verified' });
+      }
     }
 
     (req as any).orgSlug = orgDoc.data()!.slug;

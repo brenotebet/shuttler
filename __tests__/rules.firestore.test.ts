@@ -16,8 +16,16 @@ let env: RulesTestEnvironment;
 
 // A signed-in client whose session came from the given Firebase provider:
 // 'custom' is /saml/exchange (SSO), 'password' email/password, etc.
-function as(uid: string, provider: 'custom' | 'password' | 'google.com' | 'apple.com' | 'phone' = 'password') {
-  return env.authenticatedContext(uid, { firebase: { sign_in_provider: provider } } as any).firestore();
+// Email is verified unless emailVerified: false is passed.
+function as(
+  uid: string,
+  provider: 'custom' | 'password' | 'google.com' | 'apple.com' | 'phone' = 'password',
+  { emailVerified = true }: { emailVerified?: boolean } = {},
+) {
+  return env.authenticatedContext(uid, {
+    firebase: { sign_in_provider: provider },
+    email_verified: emailVerified,
+  } as any).firestore();
 }
 
 function stopRequest(studentUid: string, orgId: string) {
@@ -172,6 +180,43 @@ describe('email org', () => {
   it('admins can read every member; students cannot', async () => {
     await assertSucceeds(getDoc(doc(as('admin'), 'orgs/emailOrg/users/student')));
     await assertFails(getDoc(doc(as('student'), 'orgs/emailOrg/users/admin')));
+  });
+});
+
+describe('email verification', () => {
+  const unverified = (uid: string, provider: 'password' | 'google.com' | 'apple.com' | 'phone' = 'password') =>
+    as(uid, provider, { emailVerified: false });
+
+  it('an unverified email/password member sees no org, buses, names or requests', async () => {
+    const db = unverified('student');
+    await assertFails(getDoc(doc(db, 'orgs/emailOrg')));
+    await assertFails(getDoc(doc(db, 'orgs/emailOrg/buses/driver')));
+    await assertFails(getDoc(doc(db, 'orgs/emailOrg/publicUsers/driver')));
+    await assertFails(addDoc(collection(db, 'orgs/emailOrg/stopRequests'), stopRequest('student', 'emailOrg')));
+    await assertFails(setDoc(doc(db, 'orgs/emailOrg/publicUsers/student'), { displayName: 'Sam' }));
+  });
+
+  it('an unverified driver or admin gets no driver or admin powers', async () => {
+    await assertFails(setDoc(doc(unverified('driver'), 'orgs/emailOrg/buses/driver'), { lat: 1, lng: 1 }));
+    await assertFails(updateDoc(doc(unverified('driver'), 'orgs/emailOrg/stopRequests/req1'), {
+      driverUid: 'driver', status: 'accepted',
+    }));
+    await assertFails(getDoc(doc(unverified('admin'), 'orgs/emailOrg/users/student')));
+    await assertFails(updateDoc(doc(unverified('admin'), 'orgs/emailOrg'), { name: 'Renamed' }));
+  });
+
+  it('an unverified member can still read their own doc, so the app can show the verify screen', async () => {
+    await assertSucceeds(getDoc(doc(unverified('student'), 'orgs/emailOrg/users/student')));
+  });
+
+  it('a verified email/password member keeps working', async () => {
+    await assertSucceeds(getDoc(doc(as('student', 'password', { emailVerified: true }), 'orgs/emailOrg')));
+  });
+
+  it('Google, Apple and phone sessions are not affected', async () => {
+    await assertSucceeds(getDoc(doc(unverified('student', 'google.com'), 'orgs/emailOrg')));
+    await assertSucceeds(getDoc(doc(unverified('student', 'apple.com'), 'orgs/emailOrg')));
+    await assertSucceeds(getDoc(doc(unverified('parentA', 'phone'), 'orgs/k12Org')));
   });
 });
 
