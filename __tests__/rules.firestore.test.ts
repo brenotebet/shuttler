@@ -365,6 +365,24 @@ describe('K-12 approval', () => {
     }));
   });
 
+  it('a pending or declined member cannot change the phone or name the admin checks', async () => {
+    for (const uid of ['pendingParent', 'declinedParent']) {
+      const ref = doc(parent(uid), `orgs/k12Org/users/${uid}`);
+      await assertFails(updateDoc(ref, { phone: '+15555550199' }));
+      await assertFails(updateDoc(ref, { phoneVerified: true }));
+      await assertFails(updateDoc(ref, { displayName: 'Someone Else' }));
+      await assertFails(updateDoc(ref, { expoPushToken: 'ExponentPushToken[x]', phone: '+15555550199' }));
+    }
+    await assertSucceeds(updateDoc(doc(parent('pendingParent'), 'orgs/k12Org/users/pendingParent'), {
+      lastLoginAt: Timestamp.now(),
+    }));
+  });
+
+  it('an approved member can still edit their own phone and name', async () => {
+    const ref = doc(parent('parentA'), 'orgs/k12Org/users/parentA');
+    await assertSucceeds(updateDoc(ref, { phone: '+15555550123', phoneVerified: false, displayName: 'Parent A' }));
+  });
+
   it('an admin cannot approve from the client either — only the backend can', async () => {
     await assertFails(updateDoc(doc(as('k12Admin'), 'orgs/k12Org/users/pendingParent'), { approvalStatus: 'approved' }));
   });
