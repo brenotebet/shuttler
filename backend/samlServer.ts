@@ -61,6 +61,8 @@ import {
   parseParentApplication,
   preSsoRestoreTarget,
   requiresMemberApproval,
+  samlReplayExpiryMs,
+  samlReplayKey,
   type ParentApplication,
   socialSignInRejection,
   ssoActivationRejection,
@@ -204,6 +206,8 @@ type HandoffTokenPayload = {
 
 const HANDOFF_TOKEN_TTL_MS = 5 * 60 * 1000;
 const HANDOFF_TOKENS_COLLECTION = 'samlHandoffTokens';
+// One doc per SAML assertion accepted at /saml/:orgSlug/acs (see samlReplayKey).
+const SAML_ASSERTIONS_COLLECTION = 'samlAssertions';
 
 async function issueHandoffToken(
   uid: string,
@@ -814,6 +818,29 @@ app.post('/saml/:orgSlug/acs', async (req: Request, res: Response) => {
         console.error('SAML ACS: email domain not allowed', { domain, orgId: config.orgId });
         return res.status(403).json({ error: 'Email domain not permitted for this organization' });
       }
+    }
+
+    // Accept each signed assertion once. A captured SAMLResponse could
+    // otherwise be re-posted until it expires to mint another session.
+    const replayKey = samlReplayKey(extract as any, config.orgId, uid);
+    if (replayKey) {
+      try {
+        await admin.firestore().collection(SAML_ASSERTIONS_COLLECTION).doc(replayKey).create({
+          orgId: config.orgId,
+          // Firestore TTL policy on this field deletes old records.
+          expiresAt: admin.firestore.Timestamp.fromMillis(samlReplayExpiryMs(extract as any, Date.now())),
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      } catch (err: any) {
+        // gRPC ALREADY_EXISTS: this exact assertion was already used.
+        if (err?.code === 6) {
+          console.error('SAML ACS: assertion replay rejected', { orgId: config.orgId });
+          return res.status(401).json({ error: 'This sign-in was already used. Please start signing in again.' });
+        }
+        throw err;
+      }
+    } else {
+      console.warn('SAML ACS: assertion has no validity window or AuthnInstant — replay check skipped', { orgId: config.orgId });
     }
 
     const samlToken = await issueHandoffToken(uid, config.orgId, attributes);

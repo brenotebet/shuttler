@@ -305,3 +305,65 @@ export function cleanDeclineReason(input: unknown): string | null {
   const reason = cleanText(input);
   return reason ? reason.slice(0, 200) : null;
 }
+
+// ---------- SAML replay protection ----------
+
+type SamlReplayExtract = {
+  issuer?: unknown;
+  nameID?: unknown;
+  conditions?: { notBefore?: unknown; notOnOrAfter?: unknown } | null;
+  sessionIndex?: { authnInstant?: unknown; sessionIndex?: unknown } | null;
+};
+
+function firstString(value: unknown): string {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === undefined || v === null ? '' : String(v);
+}
+
+/**
+ * A key identifying one SAML assertion, so /saml/:orgSlug/acs accepts each
+ * assertion once. Without it, a captured SAMLResponse could be re-posted until
+ * it expires to mint another session as that person.
+ *
+ * Built only from parts the IdP signs (samlify reads these from the verified
+ * assertion). The Response's own ID is often outside the signature, so an
+ * attacker could change it; it's deliberately not used. AuthnInstant and
+ * SessionIndex alone repeat across logins in one IdP session, so the
+ * assertion's validity window (unique per issued assertion) is part of the key.
+ * Null when the assertion has no validity window or AuthnInstant to tell
+ * assertions apart — the caller then skips the check rather than block SSO.
+ */
+export function samlReplayKey(extract: SamlReplayExtract, orgId: string, subject: string): string | null {
+  const notBefore = firstString(extract.conditions?.notBefore);
+  const notOnOrAfter = firstString(extract.conditions?.notOnOrAfter);
+  const authnInstant = firstString(extract.sessionIndex?.authnInstant);
+  if (!notOnOrAfter && !notBefore && !authnInstant) return null;
+  const parts = [
+    orgId,
+    firstString(extract.issuer),
+    firstString(extract.nameID),
+    subject,
+    notBefore,
+    notOnOrAfter,
+    authnInstant,
+    firstString(extract.sessionIndex?.sessionIndex),
+  ];
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+// How long a replay record must outlive its assertion's NotOnOrAfter: the SP
+// accepts up to 5 minutes of clock drift (buildIdpAndSp's clockDrifts).
+export const SAML_CLOCK_DRIFT_MS = 5 * 60 * 1000;
+const SAML_REPLAY_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a replay record can be deleted: once its assertion would be rejected as
+ * expired anyway. Assertions without a parseable NotOnOrAfter are kept a day.
+ * Capped at a day either way, so a far-future NotOnOrAfter can't pile up records.
+ */
+export function samlReplayExpiryMs(extract: SamlReplayExtract, nowMs: number): number {
+  const notOnOrAfterMs = Date.parse(firstString(extract.conditions?.notOnOrAfter));
+  const cap = nowMs + SAML_REPLAY_FALLBACK_TTL_MS;
+  if (Number.isNaN(notOnOrAfterMs)) return cap;
+  return Math.min(Math.max(notOnOrAfterMs + SAML_CLOCK_DRIFT_MS, nowMs), cap);
+}

@@ -17,6 +17,9 @@ import {
   parseParentApplication,
   preSsoRestoreTarget,
   requiresMemberApproval,
+  SAML_CLOCK_DRIFT_MS,
+  samlReplayExpiryMs,
+  samlReplayKey,
   socialSignInRejection,
   SSO_TEST_MAX_AGE_MS,
   ssoActivationRejection,
@@ -344,5 +347,64 @@ describe('cleanDeclineReason', () => {
     expect(cleanDeclineReason('x'.repeat(300))).toHaveLength(200);
     expect(cleanDeclineReason('   ')).toBeNull();
     expect(cleanDeclineReason(undefined)).toBeNull();
+  });
+});
+
+describe('samlReplayKey', () => {
+  const assertion = {
+    issuer: 'https://idp.school.edu',
+    nameID: 'jdoe',
+    conditions: { notBefore: '2026-12-02T10:00:00Z', notOnOrAfter: '2026-12-02T10:05:00Z' },
+    sessionIndex: { authnInstant: '2026-12-02T09:00:00Z', sessionIndex: '_abc' },
+  };
+
+  it('gives the same key for the same assertion posted twice', () => {
+    expect(samlReplayKey(assertion, 'org1', 'jdoe')).toBe(samlReplayKey({ ...assertion }, 'org1', 'jdoe'));
+  });
+
+  it('gives a new key for a new assertion in the same IdP session', () => {
+    // Same AuthnInstant and SessionIndex — only the validity window moves.
+    const later = { ...assertion, conditions: { notBefore: '2026-12-02T10:20:00Z', notOnOrAfter: '2026-12-02T10:25:00Z' } };
+    expect(samlReplayKey(later, 'org1', 'jdoe')).not.toBe(samlReplayKey(assertion, 'org1', 'jdoe'));
+  });
+
+  it('keys per org, issuer and person', () => {
+    const base = samlReplayKey(assertion, 'org1', 'jdoe');
+    expect(samlReplayKey(assertion, 'org2', 'jdoe')).not.toBe(base);
+    expect(samlReplayKey({ ...assertion, issuer: 'https://other-idp' }, 'org1', 'jdoe')).not.toBe(base);
+    expect(samlReplayKey(assertion, 'org1', 'asmith')).not.toBe(base);
+  });
+
+  it("ignores everything but the signed assertion's fields (e.g. the Response ID)", () => {
+    const withResponse = { ...assertion, response: { id: '_tampered' } } as any;
+    expect(samlReplayKey(withResponse, 'org1', 'jdoe')).toBe(samlReplayKey(assertion, 'org1', 'jdoe'));
+  });
+
+  it('accepts array-valued fields as samlify can return them', () => {
+    expect(samlReplayKey({ ...assertion, issuer: ['https://idp.school.edu'] }, 'org1', 'jdoe'))
+      .toBe(samlReplayKey(assertion, 'org1', 'jdoe'));
+  });
+
+  it('is null when nothing tells assertions apart, so the check is skipped rather than blocking SSO', () => {
+    expect(samlReplayKey({ issuer: 'https://idp.school.edu', nameID: 'jdoe' }, 'org1', 'jdoe')).toBeNull();
+    expect(samlReplayKey({}, 'org1', 'jdoe')).toBeNull();
+  });
+});
+
+describe('samlReplayExpiryMs', () => {
+  const now = Date.parse('2026-12-02T10:00:00Z');
+
+  it("keeps the record until the assertion's NotOnOrAfter plus clock drift", () => {
+    const extract = { conditions: { notOnOrAfter: '2026-12-02T10:05:00Z' } };
+    expect(samlReplayExpiryMs(extract, now)).toBe(Date.parse('2026-12-02T10:05:00Z') + SAML_CLOCK_DRIFT_MS);
+  });
+
+  it('keeps it a day when NotOnOrAfter is missing or unparseable', () => {
+    expect(samlReplayExpiryMs({}, now)).toBe(now + 24 * 60 * 60 * 1000);
+    expect(samlReplayExpiryMs({ conditions: { notOnOrAfter: 'soon' } }, now)).toBe(now + 24 * 60 * 60 * 1000);
+  });
+
+  it('caps a far-future NotOnOrAfter at a day', () => {
+    expect(samlReplayExpiryMs({ conditions: { notOnOrAfter: '2030-01-01T00:00:00Z' } }, now)).toBe(now + 24 * 60 * 60 * 1000);
   });
 });
