@@ -21,6 +21,7 @@ import {
   SSO_TEST_MAX_AGE_MS,
   ssoActivationRejection,
   ssoUid,
+  unverifiedEmailRejection,
 } from '../backend/authPolicy';
 
 describe('legacySsoAccountMatches', () => {
@@ -248,6 +249,23 @@ describe('orgSessionRejection', () => {
     expect(orgSessionRejection('email', 'password')).toBeNull();
     expect(orgSessionRejection(undefined, 'password')).toBeNull();
     expect(orgSessionRejection('phone', 'phone')).toBeNull();
+  });
+});
+
+describe('unverifiedEmailRejection', () => {
+  it('rejects an email/password session whose address is not verified', () => {
+    expect(unverifiedEmailRejection('password', false)).toMatch(/verify your email/i);
+    expect(unverifiedEmailRejection('password', undefined)).toMatch(/verify your email/i);
+  });
+
+  it('allows a verified email/password session', () => {
+    expect(unverifiedEmailRejection('password', true)).toBeNull();
+  });
+
+  it('leaves Google, Apple, phone and SSO sessions alone', () => {
+    for (const provider of ['google.com', 'apple.com', 'phone', 'custom']) {
+      expect(unverifiedEmailRejection(provider, false)).toBeNull();
+    }
   });
 });
 
