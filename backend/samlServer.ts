@@ -4195,9 +4195,11 @@ app.post('/auth/send-password-reset', async (req: Request, res: Response) => {
     console.log(`[send-password-reset] sent to ${email}`);
     return res.json({ sent: true });
   } catch (e: any) {
-    // Log but still return 200 — never confirm or deny account existence.
+    // Log but still return the same 200 body as a real send — an unknown
+    // email lands here (generatePasswordResetLink throws), so { sent: false }
+    // would confirm the account doesn't exist.
     console.error('[send-password-reset] error:', e?.message ?? e);
-    return res.json({ sent: false });
+    return res.json({ sent: true });
   }
 });
 
