@@ -176,6 +176,13 @@ service cloud.firestore {
               .hasAny(['email', 'uid', 'ssoLinkedFrom', 'approvalStatus', 'approvalRequest',
                        'approvalRequestedAt', 'approvedAt', 'approvedBy', 'declinedAt',
                        'declinedBy', 'declineReason', 'relationship'])
+          // Until approved, a member may only save a push token and login time.
+          // The admin approves a K-12 parent by checking this doc's phone and
+          // name against the school's records, so the applicant must not be
+          // able to swap in someone else's number after the SMS check.
+          && (resource.data.get('approvalStatus', 'approved') == 'approved'
+              || request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['expoPushToken', 'lastLoginAt']))
           && sessionAllowedInOrg(orgId)
           && orgIsActive(orgId)
         ) || (
