@@ -394,6 +394,23 @@ function isSuperAdminClaims(claims: admin.auth.DecodedIdToken | undefined): bool
   return claims.email_verified === true && superAdminEmails.includes(claims.email ?? '');
 }
 
+// The super-admin bypass into org-admin endpoints (requireOrgAdmin, org
+// delete) is cross-org power, so it's held to the same bar as
+// requireSuperAdmin: a disabled or revoked super-admin account loses it at
+// once, not when its ID token expires up to an hour later. requireAuth skips
+// the revocation check, so re-verify here. Only tokens that carry
+// super-admin claims pay the extra Auth round-trip.
+async function hasLiveSuperAdminSession(req: Request): Promise<boolean> {
+  const claims = (req as any).claims as admin.auth.DecodedIdToken | undefined;
+  if (!isSuperAdminClaims(claims)) return false;
+  try {
+    await admin.auth().verifyIdToken((req.headers.authorization ?? '').slice(7), true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function requireOrgAdmin(req: Request, res: Response, next: Function) {
   const orgId = req.params.orgId as string;
   const uid = (req as any).uid as string;
@@ -405,7 +422,7 @@ async function requireOrgAdmin(req: Request, res: Response, next: Function) {
     // A super admin can act on any org's admin-scoped endpoints without being
     // a member of it — support/ops need this to fix a customer's SAML config,
     // manage their users, etc. without being invited into their org first.
-    if (!isSuperAdminClaims(claims)) {
+    if (!(await hasLiveSuperAdminSession(req))) {
       const userDoc = await admin.firestore()
         .collection('orgs').doc(orgId)
         .collection('users').doc(uid)
@@ -1804,7 +1821,6 @@ app.delete('/account', requireAuth, async (req: Request, res: Response) => {
 app.delete('/admin/orgs/:orgId', requireAuth, async (req: Request, res: Response) => {
   const orgId = req.params.orgId as string;
   const uid = (req as any).uid as string;
-  const claims = (req as any).claims as admin.auth.DecodedIdToken | undefined;
 
   try {
     const orgRef = admin.firestore().collection('orgs').doc(orgId);
@@ -1812,7 +1828,7 @@ app.delete('/admin/orgs/:orgId', requireAuth, async (req: Request, res: Response
     if (!orgSnap.exists) return res.status(404).json({ error: 'Org not found' });
     const org = orgSnap.data()!;
 
-    if (org.ownerUid !== uid && !isSuperAdminClaims(claims)) {
+    if (org.ownerUid !== uid && !(await hasLiveSuperAdminSession(req))) {
       return res.status(403).json({ error: 'Only the organization owner can delete the organization.' });
     }
 
