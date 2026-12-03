@@ -201,7 +201,7 @@ export async function reinstateOrg(orgId: string): Promise<void> {
     method: 'POST',
     headers: { Authorization: `Bearer ${await token()}` },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `HTTP ${res.status}`);
 }
 
 // Deleting an org is owner-only at the API layer, except a super-admin caller
