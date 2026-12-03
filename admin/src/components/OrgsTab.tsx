@@ -261,15 +261,23 @@ function OrgActions({ org, onChanged }: { org: OrgSummary; onChanged: () => void
           >
             {busy === 'suspend' ? '…' : 'Suspend'}
           </button>
-        ) : (
+        ) : org.reviewStatus === 'suspended' ? (
           <button
             disabled={busy !== null}
-            onClick={() => run('reinstate', () => reinstateOrg(org.orgId))}
+            onClick={() => {
+              if (window.confirm(`Reinstate "${org.name ?? org.orgId}"? It reappears in the org picker and new signups are allowed again.`)) {
+                run('reinstate', () => reinstateOrg(org.orgId));
+              }
+            }}
             className={`${btnCls} bg-green-50 text-green-700 hover:bg-green-100`}
           >
             {busy === 'reinstate' ? '…' : 'Reinstate'}
           </button>
-        )}
+        ) : org.reviewStatus === 'pending' ? (
+          // Approving a new org provisions its admin login and starts the
+          // trial — that's the Applications tab, not a reinstate.
+          <span className="text-xs text-gray-400">Approve or reject it in the Applications tab.</span>
+        ) : null}
       </div>
 
       <hr className="border-gray-200" />
@@ -425,7 +433,11 @@ function OrgRow({ org, expanded, onToggle, onChanged }: {
           <p className="font-medium text-gray-900">{org.name ?? '—'}</p>
           <p className="text-xs text-gray-400">
             {org.founderEmail ?? org.slug ?? org.orgId.slice(0, 8)}
-            {!org.approved && <span className="ml-2 text-amber-600 font-medium">pending review</span>}
+            {!org.approved && (
+              <span className="ml-2 text-amber-600 font-medium">
+                {org.reviewStatus === 'suspended' ? 'suspended' : org.reviewStatus === 'rejected' ? 'rejected' : 'pending review'}
+              </span>
+            )}
           </p>
         </td>
         <td className="px-4 py-3 text-gray-700 capitalize">{org.subscriptionPlan ?? '—'}</td>
