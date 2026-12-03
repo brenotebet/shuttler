@@ -19,15 +19,23 @@ export const STOP_REQUEST_CHANNEL_ID = 'stop-requests';
 export const STOP_REQUEST_SOUND = 'stop_request.wav';
 
 export function usePushToken() {
-  const { user, orgId } = useAuth();
+  const { user, orgId, role } = useAuth();
+  // Wait until membership is confirmed. Writing the token first (merge) made
+  // Firestore briefly show a local user doc with no role, which AuthProvider
+  // read as 'student': an admin or driver saw the rider screens for a moment
+  // after signing in on Android.
+  const memberConfirmed = !!role;
 
   useEffect(() => {
-    if (!user || !orgId) return;
+    if (!user || !orgId || !memberConfirmed) return;
 
     const registerToken = async () => {
       try {
-        let { status } = await Notifications.getPermissionsAsync();
-        if (status === 'undetermined') {
+        const current = await Notifications.getPermissionsAsync();
+        let { status } = current;
+        // Android 13+ reports a never-asked permission as 'denied' (with
+        // canAskAgain), never 'undetermined', so ask whenever we still can.
+        if (status !== 'granted' && current.canAskAgain) {
           ({ status } = await Notifications.requestPermissionsAsync());
         }
         if (status !== 'granted') return;
@@ -58,5 +66,5 @@ export function usePushToken() {
     };
 
     registerToken();
-  }, [user?.uid, orgId]);
+  }, [user?.uid, orgId, memberConfirmed]);
 }
