@@ -4,6 +4,8 @@ import {
   shortestAngleDelta,
   DEFAULT_GLIDE_MS,
   shouldJumpToPosition,
+  shouldWriteBusPosition,
+  WRITE_MIN_INTERVAL_MS,
 } from '../src/utils/busMotion';
 
 const origin = { latitude: 38.6, longitude: -89.8 };
@@ -86,5 +88,34 @@ describe('shouldJumpToPosition', () => {
 
   it('never jumps on the first fix', () => {
     expect(shouldJumpToPosition(null, t0, null, far)).toBe(false);
+  });
+});
+
+describe('shouldWriteBusPosition', () => {
+  const t0 = 1_700_000_000_000;
+
+  it('holds the interval', () => {
+    expect(shouldWriteBusPosition(t0 + 1_000, t0)).toBe(false);
+    expect(shouldWriteBusPosition(t0 + WRITE_MIN_INTERVAL_MS - 1, t0)).toBe(false);
+    expect(shouldWriteBusPosition(t0 + WRITE_MIN_INTERVAL_MS, t0)).toBe(true);
+  });
+
+  it('allows the first write of a shift', () => {
+    expect(shouldWriteBusPosition(t0, 0)).toBe(true);
+  });
+
+  it('writes a bus at driving speed once per interval, not once per GPS fix', () => {
+    // GPS fixes once a second for a minute; at ~11 m/s each fix is ~11 m from
+    // the last, which used to bypass the interval and write every fix.
+    let lastWrite = 0;
+    let writes = 0;
+    for (let s = 0; s < 60; s++) {
+      const now = t0 + s * 1_000;
+      if (shouldWriteBusPosition(now, lastWrite)) {
+        lastWrite = now;
+        writes++;
+      }
+    }
+    expect(writes).toBe(15);
   });
 });
