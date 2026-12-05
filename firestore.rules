@@ -244,6 +244,12 @@ service cloud.firestore {
     }
 
     // ---------- Stop requests ----------
+    // Every field a rider's app writes on a status change — see MapScreen's
+    // cancel/expiry/auto-complete and PickupConfirmModal. Keep in sync.
+    function riderChangesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
     match /orgs/{orgId}/stopRequests/{requestId} {
       allow read: if signedIn() && (
         isDriver(orgId)
@@ -259,19 +265,30 @@ service cloud.firestore {
         && request.resource.data.stopId is string
         && orgIsActive(orgId);
 
+      // Rider transitions are field-scoped like the driver's below, so a rider
+      // can't use them to hand their request to another member (studentUid),
+      // move the stop, or reset its expiry or driver. cancelledReason feeds
+      // the admin analytics, so a rider may only file their own reasons —
+      // never blame the driver ('driver_skipped', 'driver_offline', …).
       allow update: if signedIn() && (
         (
-          // Student cancels their own active request.
+          // Student cancels their own active request (or it times out on
+          // their phone).
           resource.data.studentUid == request.auth.uid
           && resource.data.status in ['pending', 'accepted']
           && request.resource.data.status == 'cancelled'
+          && riderChangesOnly(['status', 'cancelledAt', 'cancelledReason'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['cancelledReason'])
+              || request.resource.data.cancelledReason in ['ttl_expired_15m', 'student_cancelled'])
         )
         ||
         (
-          // Student confirms pickup ("Yes, I'm on the bus!").
+          // Student confirms pickup ("Yes, I'm on the bus!"), or the
+          // confirmation window lapses on their phone.
           resource.data.studentUid == request.auth.uid
           && resource.data.status == 'awaiting_confirmation'
           && request.resource.data.status == 'completed'
+          && riderChangesOnly(['status', 'completedAt', 'completedReason'])
         )
         ||
         (
@@ -279,6 +296,7 @@ service cloud.firestore {
           resource.data.studentUid == request.auth.uid
           && resource.data.status == 'awaiting_confirmation'
           && request.resource.data.status == 'pending'
+          && riderChangesOnly(['status', 'confirmationExpiresAtMs'])
         )
         ||
         (
