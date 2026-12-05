@@ -75,6 +75,7 @@ import { RootStackParamList } from '../navigation/StackNavigator';
 import { useOrg, Route } from '../src/org/OrgContext';
 import { useAuth } from '../src/auth/AuthProvider';
 import { loadChildProfiles, type ChildProfile } from './ParentChildLinkScreen';
+import { reconcileSelectedChild } from '../src/utils/childSelection';
 import { isRouteActive, getNextOpenText, getTodayScheduleText, getRunsUntilText } from '../src/utils/scheduleUtils';
 import { getBusProgress, AT_STOP_METERS } from '../src/utils/busRoute';
 import { nextHeading, glideDurationMs, shouldJumpToPosition } from '../src/utils/busMotion';
@@ -441,6 +442,9 @@ export default function MapScreen() {
   const [childProfiles, setChildProfiles] = useState<ChildProfile[]>([]);
   const [selectedChild, setSelectedChild] = useState<ChildProfile | null>(null);
   const [showChildPicker, setShowChildPicker] = useState(false);
+  // The stop a parent was requesting when the child picker opened — the
+  // request carries on once they pick who it's for.
+  const pendingChildRequestRef = useRef<RequestableStop | null>(null);
   // Backs the "Request pickup" and "Cancel request?" confirmations — a single
   // sheet-driven state instead of native Alert.alert, so confirms read the
   // same way as the rest of this screen's modals (PickupConfirmModal, the
@@ -1084,7 +1088,9 @@ export default function MapScreen() {
       loadChildProfiles(orgId, studentUid)
         .then((profiles) => {
           setChildProfiles(profiles);
-          if (profiles.length === 1) setSelectedChild(profiles[0]);
+          // A child removed in My Children (or removed and re-added to fix a
+          // typo) must not stay selected — the driver sees this name.
+          setSelectedChild((prev) => reconcileSelectedChild(prev, profiles));
         })
         .catch(() => setChildProfiles([]));
     };
@@ -2213,7 +2219,7 @@ export default function MapScreen() {
     } catch {}
   };
 
-const handleRequest = async (entry: RequestableStop) => {
+const handleRequest = async (entry: RequestableStop, childOverride?: ChildProfile) => {
   if (isRequestingStopRef.current) return;
   if (!busOnline) {
     showAlert('No buses are currently online. Please try again later.');
@@ -2230,7 +2236,8 @@ const handleRequest = async (entry: RequestableStop) => {
       showAlert('Add a child in "My Children" before requesting a stop.', 'No children added');
       return;
     }
-    if (childProfiles.length > 1 && !selectedChild) {
+    if (childProfiles.length > 1 && !selectedChild && !childOverride) {
+      pendingChildRequestRef.current = entry;
       setShowChildPicker(true);
       return;
     }
@@ -2315,7 +2322,7 @@ const handleRequest = async (entry: RequestableStop) => {
     }
 
     try {
-      const activeChild = selectedChild ?? (childProfiles.length === 1 ? childProfiles[0] : null);
+      const activeChild = childOverride ?? selectedChild ?? (childProfiles.length === 1 ? childProfiles[0] : null);
       const ref = await addDoc(orgCol('stopRequests'), {
         orgId: orgId,
         studentUid,
@@ -3091,7 +3098,9 @@ const handleConfirmSheetConfirm = async () => {
         const allRoutesClosed = entries.length > 0 && runningEntries.length === 0;
         const closedOpens = allRoutesClosed && entries[0].routeId ? closedRouteNextOpen[entries[0].routeId] : '';
         const canRequestNow = serviceIsOpen && busOnline && !rideActive && runningEntries.length > 0
-          && (role !== 'parent' || !!selectedChild);
+          // A parent with several children and none chosen yet still can —
+          // handleRequest asks who the pickup is for.
+          && (role !== 'parent' || childProfiles.length > 0);
         const blockedReason = rideActive
           ? 'You already have a ride requested.'
           : allRoutesClosed
@@ -3100,7 +3109,7 @@ const handleConfirmSheetConfirm = async () => {
           ? `Service is closed${closedNextOpenText ? ` · ${closedNextOpenText}` : ''}.`
           : !busOnline
           ? 'No buses are online right now.'
-          : role === 'parent' && !selectedChild
+          : role === 'parent' && childProfiles.length === 0
           ? 'Link a child to request a pickup.'
           : null;
         return (
@@ -3472,7 +3481,10 @@ const handleConfirmSheetConfirm = async () => {
       {/* Child picker — shown when parent has multiple children */}
       <BottomSheet
         visible={showChildPicker}
-        onClose={() => setShowChildPicker(false)}
+        onClose={() => {
+          pendingChildRequestRef.current = null;
+          setShowChildPicker(false);
+        }}
         sheetStyle={styles.childPickerSheet}
       >
         <Text style={styles.childPickerTitle}>Who is this stop for?</Text>
@@ -3483,6 +3495,9 @@ const handleConfirmSheetConfirm = async () => {
             onPress={() => {
               setSelectedChild(child);
               setShowChildPicker(false);
+              const pendingEntry = pendingChildRequestRef.current;
+              pendingChildRequestRef.current = null;
+              if (pendingEntry) void handleRequest(pendingEntry, child);
             }}
           >
             <View style={[styles.childPickerAvatar, { backgroundColor: `${primaryColor}22` }]}>
@@ -3520,7 +3535,7 @@ const handleConfirmSheetConfirm = async () => {
           confirmSheet?.type === 'cancelRequest'
             ? 'Are you sure you want to cancel your stop request?'
             : confirmSheet?.type === 'request'
-              ? `Request a pickup at ${confirmSheet.entry.stop.name}${confirmSheet.entry.routeName ? ` · ${confirmSheet.entry.routeName}` : ''}?`
+              ? `Request a pickup${role === 'parent' && selectedChild ? ` for ${selectedChild.name}` : ''} at ${confirmSheet.entry.stop.name}${confirmSheet.entry.routeName ? ` · ${confirmSheet.entry.routeName}` : ''}?`
               : undefined
         }
         confirmLabel={confirmSheet?.type === 'cancelRequest' ? 'Cancel request' : 'Request'}
