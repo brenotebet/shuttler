@@ -139,7 +139,7 @@ function RejectedOrgScreen() {
 }
 
 export default function StackNavigator() {
-  const { user, role, initializing, signingOut, emailVerified, approvalStatus } = useAuth();
+  const { user, role, initializing, signingOut, emailVerified, signInProvider, approvalStatus } = useAuth();
   const { org, isLoadingOrg } = useOrg();
 
   useEffect(() => {
@@ -177,9 +177,12 @@ export default function StackNavigator() {
       return <SubscriptionExpiredScreen />;
     }
 
-    // Email auth: block until address is verified.
+    // Email auth: block until address is verified — in an email org, and for
+    // any email/password session (email+google and google orgs offer password
+    // sign-up too, and phone orgs have an admin password sign-in). The rules
+    // give an unverified password session no org data (emailVerifiedIfPassword).
     // This is a stable (non-loading) gate, so no overlay needed here.
-    if (org?.authMethod === 'email' && !emailVerified) {
+    if ((org?.authMethod === 'email' || signInProvider === 'password') && !emailVerified) {
       return (
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="EmailVerification" component={EmailVerificationScreen} />

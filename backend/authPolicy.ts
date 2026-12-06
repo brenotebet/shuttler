@@ -215,6 +215,22 @@ export function orgSessionRejection(
 }
 
 /**
+ * Error message when an email/password session hasn't verified its address,
+ * or null when it may act. Mirrors emailVerifiedIfPassword in firestore.rules:
+ * without it, anyone could register any@<allowed-domain> without owning that
+ * inbox. Google, Apple, phone and SSO sessions are vouched for by their provider.
+ */
+export function unverifiedEmailRejection(
+  provider: string | null | undefined,
+  emailVerified: unknown,
+): string | null {
+  if (provider === 'password' && emailVerified !== true) {
+    return 'Verify your email address to continue. Check your inbox for the verification link.';
+  }
+  return null;
+}
+
+/**
  * Which pre-SSO account an SSO member should be restored onto when the org
  * leaves SAML: the first uid in `linkedFrom` that still has a Firebase login,
  * preferring one whose login email matches the member's. Null when none can
