@@ -10,8 +10,26 @@ export const HEADING_MIN_MOVE_M = 10;
 /** How far each update turns the marker toward the new direction (0–1). */
 export const HEADING_SMOOTHING = 0.6;
 
-/** Driver phones write about every 4 s (WRITE_MIN_INTERVAL_MS in LocationContext). */
-export const DEFAULT_GLIDE_MS = 4000;
+/**
+ * Driver phones write the bus position at most this often (see
+ * shouldWriteBusPosition, used by LocationContext). The glide below is tuned
+ * to this cadence.
+ */
+export const WRITE_MIN_INTERVAL_MS = 4000;
+
+/**
+ * Whether a driver's GPS fix may be written to the bus doc now. The GPS watch
+ * fires about once a second while the bus moves, and every write reaches every
+ * rider, driver and admin listening to the org's buses (one billed read each,
+ * plus a map re-render), so the interval holds however far the bus moved.
+ * A parked bus is kept fresh by the heartbeat in LocationContext.
+ */
+export function shouldWriteBusPosition(nowMs: number, lastWriteMs: number): boolean {
+  return nowMs - lastWriteMs >= WRITE_MIN_INTERVAL_MS;
+}
+
+/** Driver phones write about every WRITE_MIN_INTERVAL_MS. */
+export const DEFAULT_GLIDE_MS = WRITE_MIN_INTERVAL_MS;
 const MIN_GLIDE_MS = 800;
 const MAX_GLIDE_MS = 6000;
 
