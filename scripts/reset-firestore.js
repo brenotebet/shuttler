@@ -29,6 +29,12 @@ const db = admin.firestore();
 const COLLECTIONS = ['buses', 'stopRequests', 'boardingCounts', 'publicUsers'];
 
 async function deleteCollection(collRef) {
+  // A dry run deletes nothing, so paging with limit() would fetch the same
+  // first BATCH_SIZE docs forever. Count instead (1 read per 1,000 docs).
+  if (DRY_RUN) {
+    const agg = await collRef.count().get();
+    return agg.data().count;
+  }
   let total = 0;
   let snap;
   do {
@@ -36,7 +42,7 @@ async function deleteCollection(collRef) {
     if (snap.empty) break;
     const batch = db.batch();
     snap.docs.forEach((doc) => batch.delete(doc.ref));
-    if (!DRY_RUN) await batch.commit();
+    await batch.commit();
     total += snap.docs.length;
     console.log(`  deleted ${total} docs so far…`);
   } while (snap.docs.length === BATCH_SIZE);
