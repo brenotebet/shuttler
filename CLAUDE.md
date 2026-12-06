@@ -18,29 +18,40 @@
 
 | Layer | Technology |
 |---|---|
-| Frontend | React (web) |
-| Mobile | React Native |
-| Backend | Node.js / Express |
-| Tracking | GPS / real-time location |
+| Admin panel (web) | React 18 + Vite + Tailwind (`admin/`) |
+| Mobile | Expo SDK 54 / React Native 0.81, TypeScript (repo root) |
+| Backend | Node.js / Express, TypeScript (`backend/samlServer.ts`) |
+| Tracking | Driver phone GPS (`expo-location`) written to Firestore; riders listen with `onSnapshot` |
 | Payments | Stripe |
-| Auth | (update with your auth provider, e.g. Firebase Auth, JWT) |
-| Hosting | (update with your hosting, e.g. AWS, Vercel, Railway) |
-| Database | (update with your DB, e.g. Firebase Firestore, PostgreSQL) |
+| Auth | Firebase Auth (email/password, Google, Apple) + SAML SSO through the backend (custom tokens) |
+| Hosting | Backend: Railway · Admin panel: Vercel · Mobile: EAS Build/Submit |
+| Database | Firebase Firestore (`firestore.rules`, `firestore.indexes.json`) |
+| Errors | Sentry (`@sentry/react-native`, `@sentry/node`) |
 
 ---
 
 ## Repository Structure
 
+The mobile app lives at the repo root (there is no `mobile/`, `frontend/` or `shared/` folder).
+
 ```
 shuttler/
-├── frontend/          # React web app
-├── mobile/            # React Native app
-├── backend/           # Node.js / Express API
-├── shared/            # Shared types, constants, utilities
-└── CLAUDE.md          # This file
+├── App.tsx, index.ts      # Mobile app entry
+├── screens/               # Mobile screens (MapScreen, DriverScreen, AuthScreen…)
+├── components/            # Shared mobile UI components
+├── navigation/, tabs/     # Stack + tab navigators
+├── location/              # LocationContext: driver GPS → Firestore writes
+├── drivercontext/         # DriverContext
+├── firebase/              # Firebase client config
+├── src/                   # auth/, hooks/, org/, utils/ (pure, unit-tested), constants/…
+├── admin/                 # Admin panel (Vite + React), deployed to Vercel
+├── backend/               # Express API (samlServer.ts + pure helper modules, one-off admin scripts)
+├── scripts/               # Admin scripts (demo org, seeding, bus simulator, Firestore reset)
+├── __tests__/             # Jest tests (utils.*, backend.*, rules.*)
+├── firestore.rules        # Firestore security rules
+├── ios/                   # Native iOS project
+└── CLAUDE.md              # This file
 ```
-
-> Update these paths to match your actual folder structure.
 
 ---
 
@@ -58,8 +69,7 @@ shuttler/
   - Known fix: dynamic JS padding applied to nav to prevent overlap (already implemented)
 
 ### Backend (Node/Express)
-- Route files organized by resource (e.g. `routes/shuttles.js`, `routes/stops.js`)
-- Middleware applied globally in `app.js`
+- All routes and global middleware live in `backend/samlServer.ts`; testable logic is pulled out into pure modules next to it (e.g. `authPolicy.ts`, `billingPolicy.ts`, `joinCode.ts`) with tests in `__tests__/backend.*.test.ts`
 - Environment variables loaded via `.env` — never hardcode secrets
 
 ### Stripe
@@ -67,8 +77,8 @@ shuttler/
 - Webhook handling should verify signatures before processing events
 
 ### GPS / Real-time Tracking
-- (Add your WebSocket or polling approach here)
-- (Add any known latency constraints or driver app details)
+- No WebSocket server: the driver app (`location/LocationContext.tsx`) watches GPS with `expo-location` and writes its position to `orgs/{orgId}/buses/{uid}` in Firestore; rider apps subscribe with `onSnapshot`
+- Writes are rate-limited in `LocationContext` (`WRITE_MIN_INTERVAL_MS` / `WRITE_MIN_DISTANCE_M`), with a 15 s heartbeat while the bus is parked; rider-side markers glide between updates (`src/utils/busMotion.ts`). Every write is a billed Firestore write plus one read per listening rider, so watch write frequency
 
 ---
 
@@ -81,8 +91,9 @@ shuttler/
 
 ## Testing
 
-- (Update with your test runner, e.g. Jest, Vitest, Mocha)
-- Run tests: `npm test` (update if different)
+- Jest + ts-jest. `npm test` runs `__tests__/utils.*` and `__tests__/backend.*` (pure logic, no Expo/RN setup)
+- Firestore rules tests (`__tests__/rules.*`) need the Firestore emulator (Java 11+): `npm run test:rules`. They are not part of `npm test`
+- CI (`.github/workflows/ci.yml`) on PRs and pushes to main: mobile typecheck (`npx tsc --noEmit`), backend typecheck + build, `npm test`. The admin panel is typechecked and built by Vercel's preview deploy
 - Before committing, always run the test suite and fix failures
 
 ---
@@ -90,26 +101,32 @@ shuttler/
 ## Environment Setup
 
 ```bash
-# Install dependencies
-npm install
+# Install dependencies (root = mobile app + tests)
+npm install --legacy-peer-deps
+npm install --prefix backend
+npm install --prefix admin
 
 # Start backend
-cd backend && npm run dev
+cd backend && npm run dev        # or from the root: npm run backend
 
-# Start frontend
-cd frontend && npm start
+# Start admin panel
+cd admin && npm run dev
 
-# Start mobile (React Native)
-cd mobile && npx expo start   # update if not using Expo
+# Start mobile (Expo)
+npx expo start
+
+# Simulate moving buses
+npm run simulate
 ```
 
 ---
 
 ## Deployment
 
-- **Web:** (update with your deployment process, e.g. `vercel deploy`, AWS Amplify)
-- **Backend:** (update with your deploy target)
-- **Mobile:** (update with App Store / TestFlight / Expo EAS build process)
+- **Admin panel:** Vercel builds `admin/` (`tsc && vite build`); preview deploys on PRs
+- **Backend:** Railway deploys automatically on every push to `main` (`shuttler-production.up.railway.app`), so a backend merge is a production deploy
+- **Firestore rules:** not deployed by CI. Run `firebase deploy --only firestore:rules` by hand after merging a rules change
+- **Mobile:** EAS: `npm run deploy:ios` / `npm run deploy:android` (production profile, auto-submit). See `docs/android-release.md`
 
 ---
 
