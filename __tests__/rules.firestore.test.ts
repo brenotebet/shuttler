@@ -10,7 +10,7 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { addDoc, collection, doc, getDoc, setDoc, setLogLevel, Timestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
@@ -440,5 +440,58 @@ describe('K-12 approval', () => {
   it('members without an approvalStatus (joined before approvals) keep working', async () => {
     await assertSucceeds(getDoc(doc(parent('parentA'), 'orgs/k12Org')));
     await assertSucceeds(getDoc(doc(parent('parentA'), 'orgs/k12Org/buses/k12Driver')));
+  });
+});
+
+describe("rider's own stop request", () => {
+  const req1 = () => doc(as('student'), 'orgs/emailOrg/stopRequests/req1');
+  const awaiting = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'orgs/emailOrg/stopRequests/req1'), {
+        status: 'awaiting_confirmation', driverUid: 'driver', confirmationExpiresAtMs: Date.now() + 300_000,
+      });
+    });
+  };
+
+  it('cancels with exactly what the app writes', async () => {
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'cancelled', cancelledAt: serverTimestamp(), cancelledReason: 'student_cancelled',
+    }));
+  });
+
+  it('can still cancel the way older app builds do (status only)', async () => {
+    await assertSucceeds(updateDoc(req1(), { status: 'cancelled' }));
+  });
+
+  it('times out with the expiry reason', async () => {
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'cancelled', cancelledAt: serverTimestamp(), cancelledReason: 'ttl_expired_15m',
+    }));
+  });
+
+  it("cannot blame the driver in the request's cancel reason", async () => {
+    await assertFails(updateDoc(req1(), { status: 'cancelled', cancelledReason: 'driver_skipped' }));
+    await assertFails(updateDoc(req1(), { status: 'cancelled', cancelledReason: 'driver_offline' }));
+  });
+
+  it('cannot hand the request to another member or rewrite it while cancelling', async () => {
+    await assertFails(updateDoc(req1(), { status: 'cancelled', studentUid: 'driver' }));
+    await assertFails(updateDoc(req1(), { status: 'cancelled', stopId: 'elsewhere' }));
+    await assertFails(updateDoc(req1(), { status: 'cancelled', driverUid: 'driver' }));
+  });
+
+  it('confirms or lets the confirmation lapse, but rewrites nothing else', async () => {
+    await awaiting();
+    await assertFails(updateDoc(req1(), { status: 'completed', studentUid: 'driver' }));
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'completed', completedAt: serverTimestamp(), completedReason: 'rider_confirmed',
+    }));
+  });
+
+  it('says "not yet" without resetting the expiry or reassigning the request', async () => {
+    await awaiting();
+    await assertFails(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null, studentUid: 'admin' }));
+    await assertFails(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null, expiresAtMs: 9e15 }));
+    await assertSucceeds(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null }));
   });
 });
