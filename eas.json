@@ -38,7 +38,9 @@
   "submit": {
     "production": {
       "ios": {
-        "ascApiKeyPath": "./asc-api-key.json"
+        "ascApiKeyPath": "./AuthKey_U5A7M59F98.p8",
+        "ascApiKeyId": "U5A7M59F98",
+        "ascApiKeyIssuerId": "f4ebc638-77aa-4edb-b8cb-75b56b2847f6"
       },
       "android": {
         "serviceAccountKeyPath": "./play-service-account.json",
