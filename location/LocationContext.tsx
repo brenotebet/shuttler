@@ -26,6 +26,7 @@ import { routeHasServingBus } from '../src/utils/routeDisplay';
 import { notifyStudentRequestCancelled } from '../src/utils/pushNotifications';
 import { showAlert } from '../src/utils/alerts';
 import { ONLINE_BUS_STALE_SECONDS } from '../src/constants/stops';
+import { shouldWriteBusPosition } from '../src/utils/busMotion';
 
 type LocationContextType = {
   isSharing: boolean;
@@ -52,8 +53,6 @@ const LocationContext = createContext<LocationContextType>({
   endBreak: async () => {},
 });
 
-const WRITE_MIN_INTERVAL_MS = 4000;
-const WRITE_MIN_DISTANCE_M = 8;
 // A parked bus stops producing GPS callbacks (distanceInterval), so re-send the
 // last position at least this often to keep riders' freshness window satisfied.
 const HEARTBEAT_INTERVAL_MS = 15 * 1000;
@@ -85,22 +84,6 @@ function getTimestampMs(data: any): number | null {
   if (lastSeenDateMs !== null && !Number.isNaN(lastSeenDateMs)) return lastSeenDateMs;
 
   return null;
-}
-
-function distanceMeters(
-  a: { latitude: number; longitude: number },
-  b: { latitude: number; longitude: number },
-) {
-  const toRad = (v: number) => (v * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(b.latitude - a.latitude);
-  const dLon = toRad(b.longitude - a.longitude);
-  const lat1 = toRad(a.latitude);
-  const lat2 = toRad(b.latitude);
-  const x =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
 function todayDateString(): string {
@@ -518,16 +501,14 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
           smoothedCoords.current = coords;
 
           const now = Date.now();
+          if (!shouldWriteBusPosition(now, lastWrittenAt.current)) return;
 
-          const tooSoon = now - lastWrittenAt.current < WRITE_MIN_INTERVAL_MS;
-          const last = lastWrittenCoords.current;
-          const movedEnough = !last || distanceMeters(last, coords) >= WRITE_MIN_DISTANCE_M;
-
-          if (tooSoon && !movedEnough) return;
-
-          await writeBusDoc(id, coords);
+          // Claim the slot before awaiting: setDoc resolves only once the
+          // server acks, and on a weak signal the next fixes (about one a
+          // second) would otherwise each start another write.
           lastWrittenAt.current = now;
           lastWrittenCoords.current = coords;
+          await writeBusDoc(id, coords);
         } catch (err) {
           console.error('Error sharing location:', {
             code: (err as any)?.code,
