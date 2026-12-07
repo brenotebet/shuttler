@@ -52,3 +52,33 @@ jobs:
           EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ci-stub
           EXPO_PUBLIC_FIREBASE_APP_ID: ci-stub
           EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID: ci-stub
+
+  rules:
+    name: Firestore rules tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # The Firestore emulator is a Java app; firebase-tools 14 needs Java 21.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Keep the emulator download (~60 MB) between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-14.27.0
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run Firestore rules tests
+        run: npm run test:rules
