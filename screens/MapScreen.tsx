@@ -641,7 +641,9 @@ export default function MapScreen() {
   const [driverFirstNames, setDriverFirstNames] = useState<Record<string, string>>({});
   // The bus card pops in on tap and animates out on close. cardBusId is the
   // tapped bus, or the last one while its card animates out.
-  const busCard = usePresence(selectedBusId);
+  // Opens once the search bar and tips above have faded out (MOTION.exitMs),
+  // so the two never overlap half-visible in the same spot (read as a flicker).
+  const busCard = usePresence(selectedBusId, { enterDelayMs: MOTION.exitMs });
   const cardBusId = busCard.value;
   // The bus last tapped, so a slow driver-name lookup can't land on another bus's card.
   const pressedBusIdRef = useRef<string | null>(null);
@@ -763,7 +765,7 @@ export default function MapScreen() {
   }, [shownBusIds.join(','), groupChooser]);
   // Same pop-in as the bus card, replayed for each new stop so switching
   // stops reads as a new card. Every way of closing it animates out.
-  const stopCard = usePresence(selectedStopCardId && !selectedBusId ? selectedStopCardId : null, { replayOnChange: true });
+  const stopCard = usePresence(selectedStopCardId && !selectedBusId ? selectedStopCardId : null, { replayOnChange: true, enterDelayMs: MOTION.exitMs });
   // Where the camera was before a stop tap zoomed in (see zoomToStop), so
   // dismissing the card can put it back. Cleared once the rider drags or
   // pinches the map, or taps a bus: then the camera stays where it is.
@@ -3186,9 +3188,14 @@ const handleConfirmSheetConfirm = async () => {
                   <Text style={styles.busCloudTitle} numberOfLines={1}>
                     {selectedBusRoute?.routeName ?? 'Shuttle'}
                   </Text>
-                  {selectedBusPopup?.driverName ? (
-                    <Text style={styles.busCloudSubtitle}>Driver: {selectedBusPopup.driverName}</Text>
-                  ) : null}
+                  {/* Always laid out (the name always resolves, "Driver" at
+                      worst) so the card doesn't grow a line once it loads. */}
+                  <Text
+                    style={[styles.busCloudSubtitle, !selectedBusPopup?.driverName && { opacity: 0 }]}
+                    numberOfLines={1}
+                  >
+                    Driver: {selectedBusPopup?.driverName ?? '…'}
+                  </Text>
                 </View>
                 <TouchableOpacity
                   onPress={closeSelectedBus}

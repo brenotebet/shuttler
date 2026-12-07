@@ -19,6 +19,11 @@ type Options = {
   replayOnChange?: boolean;
   /** 'pop' springs in (cards); 'fade' eases in (lists, controls); 'sheet' is the bottom-sheet spring. */
   enter?: 'pop' | 'fade' | 'sheet';
+  /**
+   * Wait this long before entering (not on replay). For a card that takes
+   * the place of controls fading out, so the two never overlap half-visible.
+   */
+  enterDelayMs?: number;
 };
 
 export function usePresence<T>(value: T | null | undefined | false, options: Options = {}) {
@@ -61,16 +66,19 @@ export function usePresence<T>(value: T | null | undefined | false, options: Opt
       anim.setValue(1);
       return;
     }
+    const delay = action === 'enter' ? options.enterDelayMs ?? 0 : 0;
     (options.enter === 'fade'
       ? Animated.timing(anim, {
         toValue: 1,
         duration: MOTION.fadeInMs,
+        delay,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       })
       : Animated.spring(anim, {
         toValue: 1,
         ...(options.enter === 'sheet' ? MOTION.sheetSpring : MOTION.popIn),
+        delay,
         useNativeDriver: true,
       })
     ).start();
