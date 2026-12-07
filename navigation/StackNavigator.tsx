@@ -71,18 +71,30 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+// After loading ends the overlay stays up briefly, then fades. Removing it in
+// the same frame as the stack swap uncovered the old login screen on Android,
+// where the new navigator's native screens attach a few frames later.
+const OVERLAY_HOLD_MS = 250;
+
 function LoadingOverlay({ visible }: { visible: boolean }) {
   const opacity = React.useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const [mounted, setMounted] = React.useState(visible);
   useEffect(() => {
-    Animated.timing(opacity, {
+    if (visible) setMounted(true);
+    const anim = Animated.timing(opacity, {
       toValue: visible ? 1 : 0,
       duration: 150,
+      delay: visible ? 0 : OVERLAY_HOLD_MS,
       useNativeDriver: true,
-    }).start();
+    });
+    anim.start(({ finished }) => {
+      if (finished && !visible) setMounted(false);
+    });
+    return () => anim.stop();
   }, [visible]);
-  if (!visible) return null;
+  if (!mounted) return null;
   return (
-    <Animated.View style={[styles.loadingOverlay, { opacity }]} pointerEvents="auto">
+    <Animated.View style={[styles.loadingOverlay, { opacity }]} pointerEvents={visible ? 'auto' : 'none'}>
       <ActivityIndicator size="large" color={PRIMARY_COLOR} />
     </Animated.View>
   );
