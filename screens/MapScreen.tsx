@@ -78,6 +78,7 @@ import { loadChildProfiles, type ChildProfile } from './ParentChildLinkScreen';
 import { isRouteActive, getNextOpenText, getTodayScheduleText, getRunsUntilText } from '../src/utils/scheduleUtils';
 import { getBusProgress, AT_STOP_METERS } from '../src/utils/busRoute';
 import { nextHeading, glideDurationMs, shouldJumpToPosition } from '../src/utils/busMotion';
+import { pickRideBusId } from '../src/utils/rideBus';
 import {
   cameraFollowTarget,
   cameraModeAfterBusCardClosed,
@@ -903,38 +904,17 @@ export default function MapScreen() {
       return driverId;
     }
 
-    const requestRouteId: string | null = request?.routeId ?? null;
-
-    // Two-pass: first pick the closest bus on the correct route,
-    // fall back to closest bus overall only if no route match exists.
-    let routeMatchId: string | null = null;
-    let routeMatchDist = Number.POSITIVE_INFINITY;
-    let anyBestId: string | null = null;
-    let anyBestDist = Number.POSITIVE_INFINITY;
-
-    for (const id of activeBusIds) {
-      const loc = busLocations[id] || lastCoords.current[id];
-      if (!loc) continue;
-
-      const dist = getDistanceInMeters(
-        loc.latitude,
-        loc.longitude,
-        request.stop.latitude,
-        request.stop.longitude,
-      );
-
-      if (requestRouteId && busRouteIds[id] === requestRouteId && dist < routeMatchDist) {
-        routeMatchDist = dist;
-        routeMatchId = id;
-      }
-      if (dist < anyBestDist) {
-        anyBestDist = dist;
-        anyBestId = id;
-      }
-    }
-
-    return routeMatchId ?? anyBestId;
-  }, [activeBusIds, busLocations, busRouteIds, driverId, request?.routeId, request?.stop]);
+    // Closest bus on the request's route, then any bus — and within each,
+    // a bus that is still updating before a stale one (see rideBus.ts).
+    return pickRideBusId({
+      busIds: activeBusIds,
+      freshBusIds,
+      locate: (id) => busLocations[id] || lastCoords.current[id],
+      busRouteIds,
+      requestRouteId: request?.routeId ?? null,
+      stop: request.stop,
+    });
+  }, [activeBusIds, freshBusIds, busLocations, busRouteIds, driverId, request?.routeId, request?.stop]);
 
   // ✅ NEW: for "hide only destination stop marker while active"
   const destinationStopId = request?.stop?.id ?? request?.stopId ?? null;
