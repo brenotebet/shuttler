@@ -2391,7 +2391,11 @@ const handleConfirmSheetConfirm = async () => {
 
   // cancelRequest
   if (!requestId || !orgId) return;
-  await updateDoc(doc(db, 'orgs', orgId, 'stopRequests', requestId), { status: 'cancelled' });
+  await updateDoc(doc(db, 'orgs', orgId, 'stopRequests', requestId), {
+    status: 'cancelled',
+    cancelledAt: serverTimestamp(),
+    cancelledReason: 'student_cancelled',
+  });
   setRequest(null);
   setRequestId(null);
   setRouteCoords([]);
