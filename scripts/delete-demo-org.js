@@ -52,6 +52,12 @@ const SUBCOLLECTIONS = [
 const BATCH_SIZE = 400;
 
 async function deleteCollection(collRef) {
+  // A dry run deletes nothing, so paging with limit() would fetch the same
+  // first BATCH_SIZE docs forever. Count instead (1 read per 1,000 docs).
+  if (DRY_RUN) {
+    const agg = await collRef.count().get();
+    return agg.data().count;
+  }
   let total = 0;
   let snap;
   do {
@@ -59,7 +65,7 @@ async function deleteCollection(collRef) {
     if (snap.empty) break;
     const batch = db.batch();
     snap.docs.forEach((d) => batch.delete(d.ref));
-    if (!DRY_RUN) await batch.commit();
+    await batch.commit();
     total += snap.docs.length;
   } while (snap.docs.length === BATCH_SIZE);
   return total;

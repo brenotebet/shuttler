@@ -22,10 +22,12 @@ import { db, auth } from '../firebase/firebaseconfig';
 import { useOrg } from '../src/org/OrgContext';
 import { useAuth } from '../src/auth/AuthProvider';
 import { isRouteActive } from '../src/utils/scheduleUtils';
+import { busReconcileKey, isAbandonedOnlineBus } from '../src/utils/busReconcile';
 import { routeHasServingBus } from '../src/utils/routeDisplay';
 import { notifyStudentRequestCancelled } from '../src/utils/pushNotifications';
 import { showAlert } from '../src/utils/alerts';
 import { ONLINE_BUS_STALE_SECONDS } from '../src/constants/stops';
+import { shouldWriteBusPosition } from '../src/utils/busMotion';
 
 type LocationContextType = {
   isSharing: boolean;
@@ -52,8 +54,6 @@ const LocationContext = createContext<LocationContextType>({
   endBreak: async () => {},
 });
 
-const WRITE_MIN_INTERVAL_MS = 4000;
-const WRITE_MIN_DISTANCE_M = 8;
 // A parked bus stops producing GPS callbacks (distanceInterval), so re-send the
 // last position at least this often to keep riders' freshness window satisfied.
 const HEARTBEAT_INTERVAL_MS = 15 * 1000;
@@ -65,10 +65,6 @@ const INACTIVITY_CHECK_MS = 60 * 1000;         // check once per minute
 const GPS_ACCURACY_MAX_M = 80;
 // EMA smoothing factor (0 = max smooth/lag, 1 = no smoothing)
 const EMA_ALPHA = 0.4;
-
-// If the driver app restarts and the bus doc says "online:true" but it hasn't updated in a while,
-// we treat that as stale and force offline.
-const STARTUP_STALE_OFFLINE_MS = 2 * 60 * 1000; // 2 minutes
 
 
 function getTimestampMs(data: any): number | null {
@@ -85,22 +81,6 @@ function getTimestampMs(data: any): number | null {
   if (lastSeenDateMs !== null && !Number.isNaN(lastSeenDateMs)) return lastSeenDateMs;
 
   return null;
-}
-
-function distanceMeters(
-  a: { latitude: number; longitude: number },
-  b: { latitude: number; longitude: number },
-) {
-  const toRad = (v: number) => (v * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(b.latitude - a.latitude);
-  const dLon = toRad(b.longitude - a.longitude);
-  const lat1 = toRad(a.latitude);
-  const lat2 = toRad(b.latitude);
-  const x =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
 function todayDateString(): string {
@@ -218,7 +198,7 @@ async function cancelPendingStopRequestsIfNoBusesOnline(excludedUid: string, org
 
 export const LocationProvider = ({ children }: { children: React.ReactNode }) => {
   const { org } = useOrg();
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const orgId = org?.orgId ?? '';
   const [isSharing, setIsSharing] = useState(false);
 
@@ -310,48 +290,35 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
   };
 
   // ✅ Startup reconciliation:
-  // If Firestore still says online=true but lastSeen/updatedAt is stale, force online=false.
+  // If Firestore still says online=true but lastSeen/updatedAt is stale (the
+  // app was closed mid-shift), force online=false and clear the position.
+  // Runs once per signed-in driver and org, not once per mount: this provider
+  // mounts at app launch, before the auth session is restored and the org is
+  // loaded, so a mount-only run always returned early. See busReconcile.ts.
+  const reconcileKey = busReconcileKey(user?.uid, orgId, role);
+  const reconciledKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    let cancelled = false;
+    if (!reconcileKey || reconciledKeyRef.current === reconcileKey) return;
+    reconciledKeyRef.current = reconcileKey;
+    const uid = user?.uid;
+    if (!uid) return;
 
     (async () => {
       try {
-        const uid = auth.currentUser?.uid;
-        if (!uid) return;
-
-        if (!orgId) return;
         const busRef = doc(db, 'orgs', orgId, 'buses', uid);
         const snap = await getDoc(busRef);
         if (!snap.exists()) return;
-
-        const data: any = snap.data() || {};
-        if (data?.online !== true) return;
-
-        const ts =
-          data?.updatedAt?.toDate?.() ||
-          data?.lastSeen?.toDate?.() ||
-          (typeof data?.updatedAt === 'string' ? new Date(data.updatedAt) : null) ||
-          (typeof data?.lastSeen === 'string' ? new Date(data.lastSeen) : null) ||
-          null;
-
-        if (!ts || isNaN(ts.getTime())) return;
-
-        const ageMs = Date.now() - ts.getTime();
-        if (ageMs > STARTUP_STALE_OFFLINE_MS) {
-          if (cancelled) return;
-          await markOffline(uid);
-        }
+        if (!isAbandonedOnlineBus(snap.data(), Date.now())) return;
+        // A shift started while we were reading owns the bus doc now.
+        if (currentUid.current || startingRef.current) return;
+        await markOffline(uid);
       } catch (err) {
         // best-effort only
         console.warn('LocationProvider startup reconcile skipped:', err);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-    // run once per mount
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reconcileKey]);
 
   // Stop sharing immediately if an admin demotes the driver to a non-driver role
   // while they are actively broadcasting. Without this, the bus doc stays online
@@ -518,16 +485,14 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
           smoothedCoords.current = coords;
 
           const now = Date.now();
+          if (!shouldWriteBusPosition(now, lastWrittenAt.current)) return;
 
-          const tooSoon = now - lastWrittenAt.current < WRITE_MIN_INTERVAL_MS;
-          const last = lastWrittenCoords.current;
-          const movedEnough = !last || distanceMeters(last, coords) >= WRITE_MIN_DISTANCE_M;
-
-          if (tooSoon && !movedEnough) return;
-
-          await writeBusDoc(id, coords);
+          // Claim the slot before awaiting: setDoc resolves only once the
+          // server acks, and on a weak signal the next fixes (about one a
+          // second) would otherwise each start another write.
           lastWrittenAt.current = now;
           lastWrittenCoords.current = coords;
+          await writeBusDoc(id, coords);
         } catch (err) {
           console.error('Error sharing location:', {
             code: (err as any)?.code,

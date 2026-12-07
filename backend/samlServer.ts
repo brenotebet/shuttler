@@ -46,6 +46,7 @@ import {
 } from './billingPolicy';
 import { shouldNotifyOfStopRequest } from './requestRouting';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
+import { reinstateRejection } from './orgReview';
 import { buildOrgReport, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
@@ -61,10 +62,13 @@ import {
   parseParentApplication,
   preSsoRestoreTarget,
   requiresMemberApproval,
+  samlReplayExpiryMs,
+  samlReplayKey,
   type ParentApplication,
   socialSignInRejection,
   ssoActivationRejection,
   ssoUid,
+  unverifiedEmailRejection,
 } from './authPolicy';
 
 /**
@@ -101,6 +105,9 @@ Sentry.init({
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const API_BASE_URL = (process.env.API_BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const INTERNAL_SECRET = process.env.INTERNAL_SECRET || '';
+// Org-admin API requires a verified email for email/password sessions. Staged:
+// turn on together with the emailVerifiedIfPassword firestore.rules deploy.
+const REQUIRE_VERIFIED_EMAIL = process.env.REQUIRE_VERIFIED_EMAIL === 'true';
 
 // Catches the case where API_BASE_URL isn't set in a deployed environment and
 // silently falls back to the localhost default above — any SAML SP URLs built
@@ -204,6 +211,8 @@ type HandoffTokenPayload = {
 
 const HANDOFF_TOKEN_TTL_MS = 5 * 60 * 1000;
 const HANDOFF_TOKENS_COLLECTION = 'samlHandoffTokens';
+// One doc per SAML assertion accepted at /saml/:orgSlug/acs (see samlReplayKey).
+const SAML_ASSERTIONS_COLLECTION = 'samlAssertions';
 
 async function issueHandoffToken(
   uid: string,
@@ -394,6 +403,23 @@ function isSuperAdminClaims(claims: admin.auth.DecodedIdToken | undefined): bool
   return claims.email_verified === true && superAdminEmails.includes(claims.email ?? '');
 }
 
+// The super-admin bypass into org-admin endpoints (requireOrgAdmin, org
+// delete) is cross-org power, so it's held to the same bar as
+// requireSuperAdmin: a disabled or revoked super-admin account loses it at
+// once, not when its ID token expires up to an hour later. requireAuth skips
+// the revocation check, so re-verify here. Only tokens that carry
+// super-admin claims pay the extra Auth round-trip.
+async function hasLiveSuperAdminSession(req: Request): Promise<boolean> {
+  const claims = (req as any).claims as admin.auth.DecodedIdToken | undefined;
+  if (!isSuperAdminClaims(claims)) return false;
+  try {
+    await admin.auth().verifyIdToken((req.headers.authorization ?? '').slice(7), true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function requireOrgAdmin(req: Request, res: Response, next: Function) {
   const orgId = req.params.orgId as string;
   const uid = (req as any).uid as string;
@@ -405,7 +431,7 @@ async function requireOrgAdmin(req: Request, res: Response, next: Function) {
     // A super admin can act on any org's admin-scoped endpoints without being
     // a member of it — support/ops need this to fix a customer's SAML config,
     // manage their users, etc. without being invited into their org first.
-    if (!isSuperAdminClaims(claims)) {
+    if (!(await hasLiveSuperAdminSession(req))) {
       const userDoc = await admin.firestore()
         .collection('orgs').doc(orgId)
         .collection('users').doc(uid)
@@ -418,6 +444,12 @@ async function requireOrgAdmin(req: Request, res: Response, next: Function) {
       // leftover password/Google login here.
       const sessionError = orgSessionRejection(orgDoc.data()!.authMethod, claims?.firebase?.sign_in_provider);
       if (sessionError) return res.status(403).json({ error: sessionError });
+      // Off until REQUIRE_VERIFIED_EMAIL=true, which is set when the matching
+      // firestore.rules deploy — see backend/report-unverified-users.js.
+      if (REQUIRE_VERIFIED_EMAIL) {
+        const emailError = unverifiedEmailRejection(claims?.firebase?.sign_in_provider, claims?.email_verified);
+        if (emailError) return res.status(403).json({ error: emailError, code: 'email_not_verified' });
+      }
     }
 
     (req as any).orgSlug = orgDoc.data()!.slug;
@@ -814,6 +846,29 @@ app.post('/saml/:orgSlug/acs', async (req: Request, res: Response) => {
         console.error('SAML ACS: email domain not allowed', { domain, orgId: config.orgId });
         return res.status(403).json({ error: 'Email domain not permitted for this organization' });
       }
+    }
+
+    // Accept each signed assertion once. A captured SAMLResponse could
+    // otherwise be re-posted until it expires to mint another session.
+    const replayKey = samlReplayKey(extract as any, config.orgId, uid);
+    if (replayKey) {
+      try {
+        await admin.firestore().collection(SAML_ASSERTIONS_COLLECTION).doc(replayKey).create({
+          orgId: config.orgId,
+          // Firestore TTL policy on this field deletes old records.
+          expiresAt: admin.firestore.Timestamp.fromMillis(samlReplayExpiryMs(extract as any, Date.now())),
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      } catch (err: any) {
+        // gRPC ALREADY_EXISTS: this exact assertion was already used.
+        if (err?.code === 6) {
+          console.error('SAML ACS: assertion replay rejected', { orgId: config.orgId });
+          return res.status(401).json({ error: 'This sign-in was already used. Please start signing in again.' });
+        }
+        throw err;
+      }
+    } else {
+      console.warn('SAML ACS: assertion has no validity window or AuthnInstant — replay check skipped', { orgId: config.orgId });
     }
 
     const samlToken = await issueHandoffToken(uid, config.orgId, attributes);
@@ -1804,7 +1859,6 @@ app.delete('/account', requireAuth, async (req: Request, res: Response) => {
 app.delete('/admin/orgs/:orgId', requireAuth, async (req: Request, res: Response) => {
   const orgId = req.params.orgId as string;
   const uid = (req as any).uid as string;
-  const claims = (req as any).claims as admin.auth.DecodedIdToken | undefined;
 
   try {
     const orgRef = admin.firestore().collection('orgs').doc(orgId);
@@ -1812,7 +1866,7 @@ app.delete('/admin/orgs/:orgId', requireAuth, async (req: Request, res: Response
     if (!orgSnap.exists) return res.status(404).json({ error: 'Org not found' });
     const org = orgSnap.data()!;
 
-    if (org.ownerUid !== uid && !isSuperAdminClaims(claims)) {
+    if (org.ownerUid !== uid && !(await hasLiveSuperAdminSession(req))) {
       return res.status(403).json({ error: 'Only the organization owner can delete the organization.' });
     }
 
@@ -3433,7 +3487,12 @@ app.post('/super-admin/orgs/:orgId/reinstate', requireSuperAdmin, async (req: Re
   const { orgId } = req.params as { orgId: string };
   try {
     const orgRef = admin.firestore().collection('orgs').doc(orgId);
-    if (!(await orgRef.get()).exists) return res.status(404).json({ error: 'Org not found' });
+    const orgSnap = await orgRef.get();
+    if (!orgSnap.exists) return res.status(404).json({ error: 'Org not found' });
+    // Only undoes a suspension — a pending or rejected org goes through the
+    // application approve flow, which provisions its admin and starts the trial.
+    const rejection = reinstateRejection(orgSnap.data());
+    if (rejection) return res.status(409).json({ error: rejection });
     await orgRef.update({ approved: true, reviewStatus: 'approved', updatedAt: admin.firestore.FieldValue.serverTimestamp() });
     await writeAdminAudit(req, 'reinstate-org', orgId, {});
     return res.json({ orgId, approved: true, reviewStatus: 'approved' });

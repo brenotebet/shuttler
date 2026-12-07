@@ -75,9 +75,11 @@ import { RootStackParamList } from '../navigation/StackNavigator';
 import { useOrg, Route } from '../src/org/OrgContext';
 import { useAuth } from '../src/auth/AuthProvider';
 import { loadChildProfiles, type ChildProfile } from './ParentChildLinkScreen';
+import { reconcileSelectedChild } from '../src/utils/childSelection';
 import { isRouteActive, getNextOpenText, getTodayScheduleText, getRunsUntilText } from '../src/utils/scheduleUtils';
 import { getBusProgress, AT_STOP_METERS } from '../src/utils/busRoute';
 import { nextHeading, glideDurationMs, shouldJumpToPosition } from '../src/utils/busMotion';
+import { pickRideBusId } from '../src/utils/rideBus';
 import {
   cameraFollowTarget,
   cameraModeAfterBusCardClosed,
@@ -441,6 +443,9 @@ export default function MapScreen() {
   const [childProfiles, setChildProfiles] = useState<ChildProfile[]>([]);
   const [selectedChild, setSelectedChild] = useState<ChildProfile | null>(null);
   const [showChildPicker, setShowChildPicker] = useState(false);
+  // The stop a parent was requesting when the child picker opened — the
+  // request carries on once they pick who it's for.
+  const pendingChildRequestRef = useRef<RequestableStop | null>(null);
   // Backs the "Request pickup" and "Cancel request?" confirmations — a single
   // sheet-driven state instead of native Alert.alert, so confirms read the
   // same way as the rest of this screen's modals (PickupConfirmModal, the
@@ -636,7 +641,9 @@ export default function MapScreen() {
   const [driverFirstNames, setDriverFirstNames] = useState<Record<string, string>>({});
   // The bus card pops in on tap and animates out on close. cardBusId is the
   // tapped bus, or the last one while its card animates out.
-  const busCard = usePresence(selectedBusId);
+  // Opens once the search bar and tips above have faded out (MOTION.exitMs),
+  // so the two never overlap half-visible in the same spot (read as a flicker).
+  const busCard = usePresence(selectedBusId, { enterDelayMs: MOTION.exitMs });
   const cardBusId = busCard.value;
   // The bus last tapped, so a slow driver-name lookup can't land on another bus's card.
   const pressedBusIdRef = useRef<string | null>(null);
@@ -758,7 +765,7 @@ export default function MapScreen() {
   }, [shownBusIds.join(','), groupChooser]);
   // Same pop-in as the bus card, replayed for each new stop so switching
   // stops reads as a new card. Every way of closing it animates out.
-  const stopCard = usePresence(selectedStopCardId && !selectedBusId ? selectedStopCardId : null, { replayOnChange: true });
+  const stopCard = usePresence(selectedStopCardId && !selectedBusId ? selectedStopCardId : null, { replayOnChange: true, enterDelayMs: MOTION.exitMs });
   // Where the camera was before a stop tap zoomed in (see zoomToStop), so
   // dismissing the card can put it back. Cleared once the rider drags or
   // pinches the map, or taps a bus: then the camera stays where it is.
@@ -903,38 +910,17 @@ export default function MapScreen() {
       return driverId;
     }
 
-    const requestRouteId: string | null = request?.routeId ?? null;
-
-    // Two-pass: first pick the closest bus on the correct route,
-    // fall back to closest bus overall only if no route match exists.
-    let routeMatchId: string | null = null;
-    let routeMatchDist = Number.POSITIVE_INFINITY;
-    let anyBestId: string | null = null;
-    let anyBestDist = Number.POSITIVE_INFINITY;
-
-    for (const id of activeBusIds) {
-      const loc = busLocations[id] || lastCoords.current[id];
-      if (!loc) continue;
-
-      const dist = getDistanceInMeters(
-        loc.latitude,
-        loc.longitude,
-        request.stop.latitude,
-        request.stop.longitude,
-      );
-
-      if (requestRouteId && busRouteIds[id] === requestRouteId && dist < routeMatchDist) {
-        routeMatchDist = dist;
-        routeMatchId = id;
-      }
-      if (dist < anyBestDist) {
-        anyBestDist = dist;
-        anyBestId = id;
-      }
-    }
-
-    return routeMatchId ?? anyBestId;
-  }, [activeBusIds, busLocations, busRouteIds, driverId, request?.routeId, request?.stop]);
+    // Closest bus on the request's route, then any bus — and within each,
+    // a bus that is still updating before a stale one (see rideBus.ts).
+    return pickRideBusId({
+      busIds: activeBusIds,
+      freshBusIds,
+      locate: (id) => busLocations[id] || lastCoords.current[id],
+      busRouteIds,
+      requestRouteId: request?.routeId ?? null,
+      stop: request.stop,
+    });
+  }, [activeBusIds, freshBusIds, busLocations, busRouteIds, driverId, request?.routeId, request?.stop]);
 
   // ✅ NEW: for "hide only destination stop marker while active"
   const destinationStopId = request?.stop?.id ?? request?.stopId ?? null;
@@ -1084,7 +1070,9 @@ export default function MapScreen() {
       loadChildProfiles(orgId, studentUid)
         .then((profiles) => {
           setChildProfiles(profiles);
-          if (profiles.length === 1) setSelectedChild(profiles[0]);
+          // A child removed in My Children (or removed and re-added to fix a
+          // typo) must not stay selected — the driver sees this name.
+          setSelectedChild((prev) => reconcileSelectedChild(prev, profiles));
         })
         .catch(() => setChildProfiles([]));
     };
@@ -2213,7 +2201,7 @@ export default function MapScreen() {
     } catch {}
   };
 
-const handleRequest = async (entry: RequestableStop) => {
+const handleRequest = async (entry: RequestableStop, childOverride?: ChildProfile) => {
   if (isRequestingStopRef.current) return;
   if (!busOnline) {
     showAlert('No buses are currently online. Please try again later.');
@@ -2230,7 +2218,8 @@ const handleRequest = async (entry: RequestableStop) => {
       showAlert('Add a child in "My Children" before requesting a stop.', 'No children added');
       return;
     }
-    if (childProfiles.length > 1 && !selectedChild) {
+    if (childProfiles.length > 1 && !selectedChild && !childOverride) {
+      pendingChildRequestRef.current = entry;
       setShowChildPicker(true);
       return;
     }
@@ -2315,7 +2304,7 @@ const handleRequest = async (entry: RequestableStop) => {
     }
 
     try {
-      const activeChild = selectedChild ?? (childProfiles.length === 1 ? childProfiles[0] : null);
+      const activeChild = childOverride ?? selectedChild ?? (childProfiles.length === 1 ? childProfiles[0] : null);
       const ref = await addDoc(orgCol('stopRequests'), {
         orgId: orgId,
         studentUid,
@@ -2384,7 +2373,11 @@ const handleConfirmSheetConfirm = async () => {
 
   // cancelRequest
   if (!requestId || !orgId) return;
-  await updateDoc(doc(db, 'orgs', orgId, 'stopRequests', requestId), { status: 'cancelled' });
+  await updateDoc(doc(db, 'orgs', orgId, 'stopRequests', requestId), {
+    status: 'cancelled',
+    cancelledAt: serverTimestamp(),
+    cancelledReason: 'student_cancelled',
+  });
   setRequest(null);
   setRequestId(null);
   setRouteCoords([]);
@@ -3091,7 +3084,9 @@ const handleConfirmSheetConfirm = async () => {
         const allRoutesClosed = entries.length > 0 && runningEntries.length === 0;
         const closedOpens = allRoutesClosed && entries[0].routeId ? closedRouteNextOpen[entries[0].routeId] : '';
         const canRequestNow = serviceIsOpen && busOnline && !rideActive && runningEntries.length > 0
-          && (role !== 'parent' || !!selectedChild);
+          // A parent with several children and none chosen yet still can —
+          // handleRequest asks who the pickup is for.
+          && (role !== 'parent' || childProfiles.length > 0);
         const blockedReason = rideActive
           ? 'You already have a ride requested.'
           : allRoutesClosed
@@ -3100,7 +3095,7 @@ const handleConfirmSheetConfirm = async () => {
           ? `Service is closed${closedNextOpenText ? ` · ${closedNextOpenText}` : ''}.`
           : !busOnline
           ? 'No buses are online right now.'
-          : role === 'parent' && !selectedChild
+          : role === 'parent' && childProfiles.length === 0
           ? 'Link a child to request a pickup.'
           : null;
         return (
@@ -3193,9 +3188,14 @@ const handleConfirmSheetConfirm = async () => {
                   <Text style={styles.busCloudTitle} numberOfLines={1}>
                     {selectedBusRoute?.routeName ?? 'Shuttle'}
                   </Text>
-                  {selectedBusPopup?.driverName ? (
-                    <Text style={styles.busCloudSubtitle}>Driver: {selectedBusPopup.driverName}</Text>
-                  ) : null}
+                  {/* Always laid out (the name always resolves, "Driver" at
+                      worst) so the card doesn't grow a line once it loads. */}
+                  <Text
+                    style={[styles.busCloudSubtitle, !selectedBusPopup?.driverName && { opacity: 0 }]}
+                    numberOfLines={1}
+                  >
+                    Driver: {selectedBusPopup?.driverName ?? '…'}
+                  </Text>
                 </View>
                 <TouchableOpacity
                   onPress={closeSelectedBus}
@@ -3472,7 +3472,10 @@ const handleConfirmSheetConfirm = async () => {
       {/* Child picker — shown when parent has multiple children */}
       <BottomSheet
         visible={showChildPicker}
-        onClose={() => setShowChildPicker(false)}
+        onClose={() => {
+          pendingChildRequestRef.current = null;
+          setShowChildPicker(false);
+        }}
         sheetStyle={styles.childPickerSheet}
       >
         <Text style={styles.childPickerTitle}>Who is this stop for?</Text>
@@ -3483,6 +3486,9 @@ const handleConfirmSheetConfirm = async () => {
             onPress={() => {
               setSelectedChild(child);
               setShowChildPicker(false);
+              const pendingEntry = pendingChildRequestRef.current;
+              pendingChildRequestRef.current = null;
+              if (pendingEntry) void handleRequest(pendingEntry, child);
             }}
           >
             <View style={[styles.childPickerAvatar, { backgroundColor: `${primaryColor}22` }]}>
@@ -3520,7 +3526,7 @@ const handleConfirmSheetConfirm = async () => {
           confirmSheet?.type === 'cancelRequest'
             ? 'Are you sure you want to cancel your stop request?'
             : confirmSheet?.type === 'request'
-              ? `Request a pickup at ${confirmSheet.entry.stop.name}${confirmSheet.entry.routeName ? ` · ${confirmSheet.entry.routeName}` : ''}?`
+              ? `Request a pickup${role === 'parent' && selectedChild ? ` for ${selectedChild.name}` : ''} at ${confirmSheet.entry.stop.name}${confirmSheet.entry.routeName ? ` · ${confirmSheet.entry.routeName}` : ''}?`
               : undefined
         }
         confirmLabel={confirmSheet?.type === 'cancelRequest' ? 'Cancel request' : 'Request'}

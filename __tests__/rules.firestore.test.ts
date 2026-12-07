@@ -10,14 +10,22 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { addDoc, collection, doc, getDoc, setDoc, setLogLevel, Timestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
 // A signed-in client whose session came from the given Firebase provider:
 // 'custom' is /saml/exchange (SSO), 'password' email/password, etc.
-function as(uid: string, provider: 'custom' | 'password' | 'google.com' | 'apple.com' | 'phone' = 'password') {
-  return env.authenticatedContext(uid, { firebase: { sign_in_provider: provider } } as any).firestore();
+// Email is verified unless emailVerified: false is passed.
+function as(
+  uid: string,
+  provider: 'custom' | 'password' | 'google.com' | 'apple.com' | 'phone' = 'password',
+  { emailVerified = true }: { emailVerified?: boolean } = {},
+) {
+  return env.authenticatedContext(uid, {
+    firebase: { sign_in_provider: provider },
+    email_verified: emailVerified,
+  } as any).firestore();
 }
 
 function stopRequest(studentUid: string, orgId: string) {
@@ -172,6 +180,43 @@ describe('email org', () => {
   it('admins can read every member; students cannot', async () => {
     await assertSucceeds(getDoc(doc(as('admin'), 'orgs/emailOrg/users/student')));
     await assertFails(getDoc(doc(as('student'), 'orgs/emailOrg/users/admin')));
+  });
+});
+
+describe('email verification', () => {
+  const unverified = (uid: string, provider: 'password' | 'google.com' | 'apple.com' | 'phone' = 'password') =>
+    as(uid, provider, { emailVerified: false });
+
+  it('an unverified email/password member sees no org, buses, names or requests', async () => {
+    const db = unverified('student');
+    await assertFails(getDoc(doc(db, 'orgs/emailOrg')));
+    await assertFails(getDoc(doc(db, 'orgs/emailOrg/buses/driver')));
+    await assertFails(getDoc(doc(db, 'orgs/emailOrg/publicUsers/driver')));
+    await assertFails(addDoc(collection(db, 'orgs/emailOrg/stopRequests'), stopRequest('student', 'emailOrg')));
+    await assertFails(setDoc(doc(db, 'orgs/emailOrg/publicUsers/student'), { displayName: 'Sam' }));
+  });
+
+  it('an unverified driver or admin gets no driver or admin powers', async () => {
+    await assertFails(setDoc(doc(unverified('driver'), 'orgs/emailOrg/buses/driver'), { lat: 1, lng: 1 }));
+    await assertFails(updateDoc(doc(unverified('driver'), 'orgs/emailOrg/stopRequests/req1'), {
+      driverUid: 'driver', status: 'accepted',
+    }));
+    await assertFails(getDoc(doc(unverified('admin'), 'orgs/emailOrg/users/student')));
+    await assertFails(updateDoc(doc(unverified('admin'), 'orgs/emailOrg'), { name: 'Renamed' }));
+  });
+
+  it('an unverified member can still read their own doc, so the app can show the verify screen', async () => {
+    await assertSucceeds(getDoc(doc(unverified('student'), 'orgs/emailOrg/users/student')));
+  });
+
+  it('a verified email/password member keeps working', async () => {
+    await assertSucceeds(getDoc(doc(as('student', 'password', { emailVerified: true }), 'orgs/emailOrg')));
+  });
+
+  it('Google, Apple and phone sessions are not affected', async () => {
+    await assertSucceeds(getDoc(doc(unverified('student', 'google.com'), 'orgs/emailOrg')));
+    await assertSucceeds(getDoc(doc(unverified('student', 'apple.com'), 'orgs/emailOrg')));
+    await assertSucceeds(getDoc(doc(unverified('parentA', 'phone'), 'orgs/k12Org')));
   });
 });
 
@@ -395,5 +440,58 @@ describe('K-12 approval', () => {
   it('members without an approvalStatus (joined before approvals) keep working', async () => {
     await assertSucceeds(getDoc(doc(parent('parentA'), 'orgs/k12Org')));
     await assertSucceeds(getDoc(doc(parent('parentA'), 'orgs/k12Org/buses/k12Driver')));
+  });
+});
+
+describe("rider's own stop request", () => {
+  const req1 = () => doc(as('student'), 'orgs/emailOrg/stopRequests/req1');
+  const awaiting = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'orgs/emailOrg/stopRequests/req1'), {
+        status: 'awaiting_confirmation', driverUid: 'driver', confirmationExpiresAtMs: Date.now() + 300_000,
+      });
+    });
+  };
+
+  it('cancels with exactly what the app writes', async () => {
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'cancelled', cancelledAt: serverTimestamp(), cancelledReason: 'student_cancelled',
+    }));
+  });
+
+  it('can still cancel the way older app builds do (status only)', async () => {
+    await assertSucceeds(updateDoc(req1(), { status: 'cancelled' }));
+  });
+
+  it('times out with the expiry reason', async () => {
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'cancelled', cancelledAt: serverTimestamp(), cancelledReason: 'ttl_expired_15m',
+    }));
+  });
+
+  it("cannot blame the driver in the request's cancel reason", async () => {
+    await assertFails(updateDoc(req1(), { status: 'cancelled', cancelledReason: 'driver_skipped' }));
+    await assertFails(updateDoc(req1(), { status: 'cancelled', cancelledReason: 'driver_offline' }));
+  });
+
+  it('cannot hand the request to another member or rewrite it while cancelling', async () => {
+    await assertFails(updateDoc(req1(), { status: 'cancelled', studentUid: 'driver' }));
+    await assertFails(updateDoc(req1(), { status: 'cancelled', stopId: 'elsewhere' }));
+    await assertFails(updateDoc(req1(), { status: 'cancelled', driverUid: 'driver' }));
+  });
+
+  it('confirms or lets the confirmation lapse, but rewrites nothing else', async () => {
+    await awaiting();
+    await assertFails(updateDoc(req1(), { status: 'completed', studentUid: 'driver' }));
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'completed', completedAt: serverTimestamp(), completedReason: 'rider_confirmed',
+    }));
+  });
+
+  it('says "not yet" without resetting the expiry or reassigning the request', async () => {
+    await awaiting();
+    await assertFails(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null, studentUid: 'admin' }));
+    await assertFails(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null, expiresAtMs: 9e15 }));
+    await assertSucceeds(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null }));
   });
 });

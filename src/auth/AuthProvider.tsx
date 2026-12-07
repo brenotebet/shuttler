@@ -32,6 +32,9 @@ type AuthContextType = {
   initializing: boolean;
   signingOut: boolean;
   emailVerified: boolean;
+  // How this session signed in ('password', 'google.com', 'apple.com', 'phone',
+  // 'custom' for SSO), from the ID token. Null while signed out.
+  signInProvider: string | null;
   isSuperAdmin: boolean;
   approvalStatus: ApprovalStatus;
   declineReason: string | null;
@@ -48,6 +51,7 @@ const AuthContext = createContext<AuthContextType>({
   initializing: true,
   signingOut: false,
   emailVerified: false,
+  signInProvider: null,
   isSuperAdmin: false,
   approvalStatus: 'approved',
   declineReason: null,
@@ -65,6 +69,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [initializing, setInitializing] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [signInProvider, setSignInProvider] = useState<string | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [approvalStatus, setApprovalStatus] = useState<ApprovalStatus>('approved');
   const [declineReason, setDeclineReason] = useState<string | null>(null);
@@ -86,6 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!firebaseUser) {
         setDisplayName(null);
         setIsSuperAdmin(false);
+        setSignInProvider(null);
         setClaimedOrgId(null);
         setInitializing(false);
         setSigningOut(false); // clear after user=null is confirmed — prevents brief screen flash
@@ -94,6 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const tokenResult = await firebaseUser.getIdTokenResult();
       setIsSuperAdmin(tokenResult.claims.superAdmin === true);
+      setSignInProvider(tokenResult.signInProvider ?? null);
       // Store the orgId baked into the token as a fallback when OrgContext
       // hasn't finished restoring from AsyncStorage yet.
       setClaimedOrgId((tokenResult.claims.orgId as string | undefined) ?? null);
@@ -221,7 +228,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const orgId = org?.orgId ?? null;
 
   return (
-    <AuthContext.Provider value={{ user, role, orgId, displayName, phone, phoneVerified, initializing, signingOut, emailVerified, isSuperAdmin, approvalStatus, declineReason, reloadUser }}>
+    <AuthContext.Provider value={{ user, role, orgId, displayName, phone, phoneVerified, initializing, signingOut, emailVerified, signInProvider, isSuperAdmin, approvalStatus, declineReason, reloadUser }}>
       {children}
     </AuthContext.Provider>
   );

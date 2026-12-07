@@ -4,7 +4,37 @@ Paste-ready App Store Connect text. Keep this file updated with each release so 
 
 ---
 
-## What's New in This Version — 1.1.6
+## What's New in This Version — 1.2.0
+
+Covers everything since 1.1.6 (1.1.7 was never released).
+
+```
+What's new in 1.2.0
+
+For riders
+• Choose which routes you follow: the map shows only those routes' buses, stops, and lines
+• Stops and route lines now use each route's color, so you can tell routes apart at a glance
+• Stops on routes that aren't running right now are marked, with the time service starts again
+• Pickup requests go only to buses on the route you picked, and you'll be told if no bus can serve it yet
+• Buses that overlap on the map are grouped with a count instead of piling up
+• Live buses recover on their own if updates stall, without restarting the app
+• Have an organization code? Enter it on the first screen to find your school or shuttle
+
+For drivers and admins
+• Drivers choose their route when going online, and can only go online during that route's hours
+• Routes can run 24 hours
+• A new chime plays for new stop requests
+• Admins can lock riders to specific routes, and are warned about stops that aren't on any route
+• Deleting a route now warns you about the stops and drivers it affects
+• Choose whether your organization is listed publicly, or share a private code instead
+• K-12 organizations now approve every new member
+
+Plus bug fixes and performance improvements.
+```
+
+---
+
+## Previous: What's New in 1.1.6
 
 ```
 What's new in 1.1.6

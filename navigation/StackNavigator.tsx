@@ -71,18 +71,30 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+// After loading ends the overlay stays up briefly, then fades. Removing it in
+// the same frame as the stack swap uncovered the old login screen on Android,
+// where the new navigator's native screens attach a few frames later.
+const OVERLAY_HOLD_MS = 250;
+
 function LoadingOverlay({ visible }: { visible: boolean }) {
   const opacity = React.useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const [mounted, setMounted] = React.useState(visible);
   useEffect(() => {
-    Animated.timing(opacity, {
+    if (visible) setMounted(true);
+    const anim = Animated.timing(opacity, {
       toValue: visible ? 1 : 0,
       duration: 150,
+      delay: visible ? 0 : OVERLAY_HOLD_MS,
       useNativeDriver: true,
-    }).start();
+    });
+    anim.start(({ finished }) => {
+      if (finished && !visible) setMounted(false);
+    });
+    return () => anim.stop();
   }, [visible]);
-  if (!visible) return null;
+  if (!mounted) return null;
   return (
-    <Animated.View style={[styles.loadingOverlay, { opacity }]} pointerEvents="auto">
+    <Animated.View style={[styles.loadingOverlay, { opacity }]} pointerEvents={visible ? 'auto' : 'none'}>
       <ActivityIndicator size="large" color={PRIMARY_COLOR} />
     </Animated.View>
   );
@@ -139,7 +151,7 @@ function RejectedOrgScreen() {
 }
 
 export default function StackNavigator() {
-  const { user, role, initializing, signingOut, emailVerified, approvalStatus } = useAuth();
+  const { user, role, initializing, signingOut, emailVerified, signInProvider, approvalStatus } = useAuth();
   const { org, isLoadingOrg } = useOrg();
 
   useEffect(() => {
@@ -177,9 +189,12 @@ export default function StackNavigator() {
       return <SubscriptionExpiredScreen />;
     }
 
-    // Email auth: block until address is verified.
+    // Email auth: block until address is verified — in an email org, and for
+    // any email/password session (email+google and google orgs offer password
+    // sign-up too, and phone orgs have an admin password sign-in). The rules
+    // give an unverified password session no org data (emailVerifiedIfPassword).
     // This is a stable (non-loading) gate, so no overlay needed here.
-    if (org?.authMethod === 'email' && !emailVerified) {
+    if ((org?.authMethod === 'email' || signInProvider === 'password') && !emailVerified) {
       return (
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="EmailVerification" component={EmailVerificationScreen} />
