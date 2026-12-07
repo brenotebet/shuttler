@@ -22,6 +22,7 @@ import { db, auth } from '../firebase/firebaseconfig';
 import { useOrg } from '../src/org/OrgContext';
 import { useAuth } from '../src/auth/AuthProvider';
 import { isRouteActive } from '../src/utils/scheduleUtils';
+import { busReconcileKey, isAbandonedOnlineBus } from '../src/utils/busReconcile';
 import { routeHasServingBus } from '../src/utils/routeDisplay';
 import { notifyStudentRequestCancelled } from '../src/utils/pushNotifications';
 import { showAlert } from '../src/utils/alerts';
@@ -64,10 +65,6 @@ const INACTIVITY_CHECK_MS = 60 * 1000;         // check once per minute
 const GPS_ACCURACY_MAX_M = 80;
 // EMA smoothing factor (0 = max smooth/lag, 1 = no smoothing)
 const EMA_ALPHA = 0.4;
-
-// If the driver app restarts and the bus doc says "online:true" but it hasn't updated in a while,
-// we treat that as stale and force offline.
-const STARTUP_STALE_OFFLINE_MS = 2 * 60 * 1000; // 2 minutes
 
 
 function getTimestampMs(data: any): number | null {
@@ -201,7 +198,7 @@ async function cancelPendingStopRequestsIfNoBusesOnline(excludedUid: string, org
 
 export const LocationProvider = ({ children }: { children: React.ReactNode }) => {
   const { org } = useOrg();
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const orgId = org?.orgId ?? '';
   const [isSharing, setIsSharing] = useState(false);
 
@@ -293,48 +290,35 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
   };
 
   // ✅ Startup reconciliation:
-  // If Firestore still says online=true but lastSeen/updatedAt is stale, force online=false.
+  // If Firestore still says online=true but lastSeen/updatedAt is stale (the
+  // app was closed mid-shift), force online=false and clear the position.
+  // Runs once per signed-in driver and org, not once per mount: this provider
+  // mounts at app launch, before the auth session is restored and the org is
+  // loaded, so a mount-only run always returned early. See busReconcile.ts.
+  const reconcileKey = busReconcileKey(user?.uid, orgId, role);
+  const reconciledKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    let cancelled = false;
+    if (!reconcileKey || reconciledKeyRef.current === reconcileKey) return;
+    reconciledKeyRef.current = reconcileKey;
+    const uid = user?.uid;
+    if (!uid) return;
 
     (async () => {
       try {
-        const uid = auth.currentUser?.uid;
-        if (!uid) return;
-
-        if (!orgId) return;
         const busRef = doc(db, 'orgs', orgId, 'buses', uid);
         const snap = await getDoc(busRef);
         if (!snap.exists()) return;
-
-        const data: any = snap.data() || {};
-        if (data?.online !== true) return;
-
-        const ts =
-          data?.updatedAt?.toDate?.() ||
-          data?.lastSeen?.toDate?.() ||
-          (typeof data?.updatedAt === 'string' ? new Date(data.updatedAt) : null) ||
-          (typeof data?.lastSeen === 'string' ? new Date(data.lastSeen) : null) ||
-          null;
-
-        if (!ts || isNaN(ts.getTime())) return;
-
-        const ageMs = Date.now() - ts.getTime();
-        if (ageMs > STARTUP_STALE_OFFLINE_MS) {
-          if (cancelled) return;
-          await markOffline(uid);
-        }
+        if (!isAbandonedOnlineBus(snap.data(), Date.now())) return;
+        // A shift started while we were reading owns the bus doc now.
+        if (currentUid.current || startingRef.current) return;
+        await markOffline(uid);
       } catch (err) {
         // best-effort only
         console.warn('LocationProvider startup reconcile skipped:', err);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-    // run once per mount
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reconcileKey]);
 
   // Stop sharing immediately if an admin demotes the driver to a non-driver role
   // while they are actively broadcasting. Without this, the bus doc stays online
