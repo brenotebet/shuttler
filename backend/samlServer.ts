@@ -46,6 +46,7 @@ import {
 } from './billingPolicy';
 import { shouldNotifyOfStopRequest } from './requestRouting';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
+import { reinstateRejection } from './orgReview';
 import { buildOrgReport, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
@@ -3470,7 +3471,12 @@ app.post('/super-admin/orgs/:orgId/reinstate', requireSuperAdmin, async (req: Re
   const { orgId } = req.params as { orgId: string };
   try {
     const orgRef = admin.firestore().collection('orgs').doc(orgId);
-    if (!(await orgRef.get()).exists) return res.status(404).json({ error: 'Org not found' });
+    const orgSnap = await orgRef.get();
+    if (!orgSnap.exists) return res.status(404).json({ error: 'Org not found' });
+    // Only undoes a suspension — a pending or rejected org goes through the
+    // application approve flow, which provisions its admin and starts the trial.
+    const rejection = reinstateRejection(orgSnap.data());
+    if (rejection) return res.status(409).json({ error: rejection });
     await orgRef.update({ approved: true, reviewStatus: 'approved', updatedAt: admin.firestore.FieldValue.serverTimestamp() });
     await writeAdminAudit(req, 'reinstate-org', orgId, {});
     return res.json({ orgId, approved: true, reviewStatus: 'approved' });
