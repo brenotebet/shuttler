@@ -10,7 +10,9 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc } from 'firebase/firestore';
+import {
+  addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where,
+} from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
@@ -118,6 +120,15 @@ describe('membership', () => {
     await assertFails(updateDoc(doc(as('student'), 'orgs/emailOrg/users/driver'), { displayName: 'x' }));
     await assertFails(updateDoc(doc(as('admin'), 'orgs/emailOrg/users/student'), { role: 'admin' }));
     await assertSucceeds(updateDoc(doc(as('admin'), 'orgs/emailOrg/users/student'), { defaultRouteId: 'r1' }));
+  });
+
+  it("an admin can list the org's staff (the dashboard's query); other members cannot", async () => {
+    const staff = (uid: string) =>
+      getDocs(query(collection(as(uid), 'orgs/emailOrg/users'), where('role', 'in', ['driver', 'admin'])));
+    const snap = await assertSucceeds(staff('admin'));
+    expect(snap.docs.map((d) => d.id).sort()).toEqual(['admin', 'driver']);
+    await assertFails(staff('driver'));
+    await assertFails(staff('student'));
   });
 });
 
