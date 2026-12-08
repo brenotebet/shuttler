@@ -948,7 +948,10 @@ export default function MapScreen() {
       top: insets.top + 12,
       right: 18,
       bottom: mapBottomPadding,
-      left: 18,
+      // Google draws its logo at the bottom-left padding edge; keep it right
+      // of the round buttons (fabWrapBottomLeft: left 14 + fab 44) so it stays
+      // visible, as the Maps terms require.
+      left: 66,
     }),
     [insets.top, mapBottomPadding],
   );
