@@ -3,6 +3,7 @@ import {
   listOrgs,
   setOrgLimits,
   setDataAddon,
+  setPublicMap,
   extendTrial,
   updateOrgProfile,
   setSubscription,
@@ -17,6 +18,8 @@ import {
 } from '../api';
 import RefreshButton from './RefreshButton';
 import OrgDetail from './OrgDetail';
+
+const LIVE_MAP_BASE_URL = import.meta.env.VITE_LIVE_MAP_URL ?? 'https://live.shuttler.net';
 
 function fmtDate(iso: string | null): string {
   if (!iso) return '—';
@@ -97,6 +100,45 @@ function OrgActions({ org, onChanged }: { org: OrgSummary; onChanged: () => void
         >
           {busy === 'addon' ? '…' : org.dataAddonActive ? 'Revoke' : 'Comp add-on'}
         </button>
+      </div>
+
+      {/* Public live map (live.shuttler.net/<slug>) */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <span className="text-sm font-medium text-gray-700 w-36">Public live map</span>
+        {org.orgType === 'k12' ? (
+          <span className="text-sm text-gray-500">Not available for K-12 organizations</span>
+        ) : (
+          <>
+            <span className="text-sm text-gray-500">
+              {org.publicMapEnabled && org.slug ? (
+                <a
+                  href={`${LIVE_MAP_BASE_URL}/${org.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-indigo-600 hover:text-indigo-800 underline"
+                >
+                  On · {LIVE_MAP_BASE_URL.replace(/^https?:\/\//, '')}/{org.slug}
+                </a>
+              ) : (
+                'Off'
+              )}
+            </span>
+            <button
+              disabled={busy !== null}
+              onClick={() => {
+                const message = org.publicMapEnabled
+                  ? `Turn off the public live map for "${org.name ?? org.orgId}"? The page stops showing buses right away.`
+                  : `Turn on the public live map for "${org.name ?? org.orgId}"? Anyone with the link will see its stops, routes and live bus positions (no driver names). Make sure the organization agreed.`;
+                if (window.confirm(message)) {
+                  run('publicMap', () => setPublicMap(org.orgId, !org.publicMapEnabled));
+                }
+              }}
+              className={`${btnCls} ${org.publicMapEnabled ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'}`}
+            >
+              {busy === 'publicMap' ? '…' : org.publicMapEnabled ? 'Turn off' : 'Turn on'}
+            </button>
+          </>
+        )}
       </div>
 
       {/* Trial extension */}
