@@ -309,6 +309,19 @@ describe('driver route lock', () => {
     await assertFails(setRoute('driver', 'south'));
   });
 
+  it('a driver cannot reassign their own route; an admin can, including their own', async () => {
+    await setup({ routes, driversChooseRoute: false }, { defaultRouteId: 'north' });
+    const driverRef = doc(as('driver'), 'orgs/emailOrg/users/driver');
+    await assertFails(updateDoc(driverRef, { defaultRouteId: 'south' }));
+    await assertFails(updateDoc(driverRef, { defaultRouteId: null }));
+    await assertFails(updateDoc(driverRef, { displayName: 'Dee', defaultRouteId: 'south' }));
+    await assertFails(setRoute('driver', 'south'));
+    // Other profile edits still work, and an unchanged route doesn't count.
+    await assertSucceeds(updateDoc(driverRef, { displayName: 'Dee', defaultRouteId: 'north' }));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'orgs/emailOrg/users/driver'), { defaultRouteId: 'south' }));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'orgs/emailOrg/users/admin'), { defaultRouteId: 'north' }));
+  });
+
   it('blocks a driver with no assigned route from picking one, but allows clearing it', async () => {
     await setup({ routes, driversChooseRoute: false });
     await assertFails(setRoute('driver', 'north'));
