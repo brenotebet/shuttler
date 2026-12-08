@@ -4,7 +4,35 @@ Paste-ready App Store Connect text. Keep this file updated with each release so 
 
 ---
 
-## What's New in This Version — 1.2.0
+## What's New in This Version — 1.2.1
+
+Covers everything since 1.2.0 (iOS build 76). Android-only fixes (stop pins, notification permission, sign-in bounce) are left out of the Apple notes.
+
+```
+What's new in 1.2.1
+
+For riders and parents
+• New here? A short tour shows you around on your first sign-in. Replay it anytime from Menu → Show me around
+• Tap a stop to zoom in on it; the map zooms back out when you close the card
+• Your bus is now the one actually heading your way, not one that has stopped updating
+• With location off, the map no longer keeps loading, and the location reminder clears once you turn it on
+• Parents: removing or re-adding a child updates the map right away, and you can pick a child straight from a stop card
+
+For drivers and admins
+• New admins get a step-by-step guide to add their first stops, route, and driver
+• Drivers get a quick tour of going online and following their route
+• Buses left online after the app closed are now cleared automatically
+• Smoother live bus updates that use less data
+
+Security
+• Accounts that sign in with email and password now need a verified email address
+
+Plus bug fixes and performance improvements.
+```
+
+---
+
+## Previous: What's New in 1.2.0
 
 Covers everything since 1.1.6 (1.1.7 was never released).
 
