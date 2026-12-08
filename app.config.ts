@@ -77,14 +77,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: '#ffffff',
     },
     edgeToEdgeEnabled: true,
+    // No ACCESS_BACKGROUND_LOCATION: Play requires a declaration and video
+    // for it, and watchPositionAsync gets no extra updates from it on Android
+    // without a foreground service. Blocked below so no plugin re-adds it.
     permissions: [
       'ACCESS_FINE_LOCATION',
       'ACCESS_COARSE_LOCATION',
-      'ACCESS_BACKGROUND_LOCATION',
     ],
     // Added by the native template or plugins (e.g. image-picker's video
     // recording) but unused by Shuttler — Play flags unjustified permissions.
     blockedPermissions: [
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
       'android.permission.RECORD_AUDIO',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.READ_EXTERNAL_STORAGE',

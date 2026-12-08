@@ -85,11 +85,12 @@ Then:
 - [ ] **Account deletion** URL (Play requires a web link, not only in-app).
 - [ ] Content rating questionnaire, target audience (not aimed at children),
       ads: none.
-- [ ] **Location permissions declaration** — required while the app requests
-      `ACCESS_BACKGROUND_LOCATION`. Decide in the driver-tracking work (phase 2)
-      whether a foreground service with while-in-use permission is enough; if
-      so, remove `ACCESS_BACKGROUND_LOCATION` from `app.config.ts` and this
-      declaration goes away.
+- [x] **Location permissions declaration** — not needed: the app no longer
+      requests `ACCESS_BACKGROUND_LOCATION` (it's in `blockedPermissions`).
+      Android drivers' location updates while the app is in the foreground;
+      tracking with the screen locked needs a foreground service
+      (`startLocationUpdatesAsync` with `foregroundService`), which works with
+      while-in-use permission and needs no background permission.
 - [ ] Payments: billing happens on shuttler.net via Stripe for organizations
       (B2B). Confirm this against Google Play's Payments policy before
       production review.

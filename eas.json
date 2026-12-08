@@ -22,6 +22,7 @@
       },
       "env": {
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "1080585468745-0e560bpp3dh4ppo57m9jds7g1lnb44e5.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "1080585468745-iu9rmrlmom2psik9q50sejsrsme4r205.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1080585468745-dl3ov0u1okkh99pm7g0gn46v1c7hsioc.apps.googleusercontent.com",
         "EXPO_PUBLIC_SHUTTLER_API_URL": "https://shuttler-production.up.railway.app",
         "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyBAp1U_EjYpfFvjhv_hcXTF1WPzHM4_MrE",
@@ -38,6 +39,7 @@
   "submit": {
     "production": {
       "ios": {
+        "ascAppId": "6766946816",
         "ascApiKeyPath": "./AuthKey_U5A7M59F98.p8",
         "ascApiKeyId": "U5A7M59F98",
         "ascApiKeyIssuerId": "f4ebc638-77aa-4edb-b8cb-75b56b2847f6"
