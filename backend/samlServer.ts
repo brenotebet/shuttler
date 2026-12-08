@@ -47,6 +47,8 @@ import {
 import { shouldNotifyOfStopRequest } from './requestRouting';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
+import { canEnablePublicMap } from './publicMap';
+import { PublicMapFeed, type PublicMapSource } from './publicMapFeed';
 import { buildOrgReport, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
@@ -293,6 +295,10 @@ const driverNotifyLimit = createRateLimiter(60_000, 10);
 // Keyed by uid. The app's resend button has a 30s cooldown, but that's
 // client-side only — this stops a scripted caller burning mailer quota.
 const verificationEmailLimit = createRateLimiter(60_000, 3);
+// Public live map. The page polls every 5 s (12 a minute per viewer) and
+// every viewer on a campus or airport network can share one IP, so this is
+// high; answers come from memory (see PublicMapFeed), not Firestore.
+const publicLiveLimit = createRateLimiter(60_000, 600);
 
 // ---------- Org helpers ----------
 
@@ -703,6 +709,62 @@ app.get('/orgs/:slug', async (req: Request, res: Response) => {
     return res.json(publicOrgFields(data));
   } catch {
     return res.status(500).json({ error: 'Failed to fetch org' });
+  }
+});
+
+// ---- Public live map (live.shuttler.net) ----
+//
+// No sign-in: anyone with the link sees the org's stops, routes and live
+// buses, but only for orgs a super admin turned the map on for, and never for
+// K-12 (see backend/publicMap.ts). Answers come from in-memory Firestore
+// listeners (backend/publicMapFeed.ts), so viewers don't add Firestore reads.
+
+const publicMapIdSecret = process.env.PUBLIC_MAP_ID_SECRET || crypto.randomBytes(32).toString('hex');
+if (!process.env.PUBLIC_MAP_ID_SECRET) {
+  console.warn('[public-map] PUBLIC_MAP_ID_SECRET is not set; public bus IDs will change on every restart.');
+}
+
+const publicMapSource: PublicMapSource = {
+  async resolveSlug(slug) {
+    const snap = await admin.firestore().collection('orgSlugs').doc(slug).get();
+    const orgId = snap.exists ? snap.data()?.orgId : null;
+    return typeof orgId === 'string' ? orgId : null;
+  },
+  watchOrg(orgId, onData, onError) {
+    return admin.firestore().collection('orgs').doc(orgId).onSnapshot(
+      (snap) => onData(snap.exists ? snap.data()! : null),
+      onError,
+    );
+  },
+  watchBuses(orgId, onDocs, onError) {
+    return admin.firestore().collection('orgs').doc(orgId).collection('buses').onSnapshot(
+      (snap) => onDocs(snap.docs.map((d) => ({ id: d.id, data: d.data() }))),
+      onError,
+    );
+  },
+};
+
+const publicMapFeed = new PublicMapFeed(publicMapSource, { idSecret: publicMapIdSecret });
+// unref: this timer alone shouldn't keep the process alive (tests, shutdown).
+const publicMapSweepTimer: { unref?: () => void } = setInterval(() => publicMapFeed.sweep(), 60_000) as any;
+publicMapSweepTimer.unref?.();
+
+app.get('/public/live/:slug', async (req: Request, res: Response) => {
+  // Read-only and public, so any site may embed it (a school's own page, a
+  // lobby screen). The global CORS allowlist still covers every other route.
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Cache-Control', 'no-store');
+  if (publicLiveLimit(req.ip ?? 'unknown')) {
+    return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
+  }
+  try {
+    const live = await publicMapFeed.getLive(req.params.slug as string);
+    // An org with the map off looks the same as one that doesn't exist.
+    if (!live) return res.status(404).json({ error: 'Live map not available' });
+    return res.json(live);
+  } catch (e) {
+    console.error('[public-map] error:', e);
+    return res.status(503).json({ error: 'Live map is temporarily unavailable' });
   }
 });
 
@@ -2987,6 +3049,8 @@ app.get('/super-admin/orgs', requireSuperAdmin, async (_req: Request, res: Respo
         subscriptionStatus: data.subscriptionStatus ?? null,
         dataAddonActive: data.dataAddonActive ?? false,
         limitOverrides: data.limitOverrides ?? null,
+        orgType: data.orgType ?? null,
+        publicMapEnabled: data.publicMap?.enabled === true,
         currentPeriodEnd: data.currentPeriodEnd?.toDate?.()?.toISOString() ?? null,
         trialEndsAt: data.trialEndsAt?.toDate?.()?.toISOString() ?? null,
         createdAt: data.createdAt?.toDate?.()?.toISOString() ?? null,
@@ -3480,6 +3544,32 @@ app.post('/super-admin/orgs/:orgId/suspend', requireSuperAdmin, async (req: Requ
   } catch (e) {
     console.error('[super-admin] suspend error:', e);
     return res.status(500).json({ error: 'Failed to suspend org' });
+  }
+});
+
+// Turns the public live map (live.shuttler.net/<slug>) on or off. Never on
+// for K-12 orgs. Off takes effect at once: the backend's org listener closes
+// the bus feed as soon as the field changes.
+app.post('/super-admin/orgs/:orgId/public-map', requireSuperAdmin, async (req: Request, res: Response) => {
+  const { orgId } = req.params as { orgId: string };
+  const { enabled } = req.body ?? {};
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false' });
+  try {
+    const orgRef = admin.firestore().collection('orgs').doc(orgId);
+    const orgSnap = await orgRef.get();
+    if (!orgSnap.exists) return res.status(404).json({ error: 'Org not found' });
+    if (enabled && !canEnablePublicMap(orgSnap.data())) {
+      return res.status(409).json({ error: 'K-12 organizations cannot have a public live map.' });
+    }
+    await orgRef.update({
+      publicMap: { enabled, updatedAt: admin.firestore.FieldValue.serverTimestamp() },
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    await writeAdminAudit(req, enabled ? 'enable-public-map' : 'disable-public-map', orgId, {});
+    return res.json({ orgId, publicMapEnabled: enabled });
+  } catch (e) {
+    console.error('[super-admin] public-map error:', e);
+    return res.status(500).json({ error: 'Failed to update public map' });
   }
 });
 

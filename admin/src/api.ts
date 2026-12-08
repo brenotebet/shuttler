@@ -74,6 +74,8 @@ export type OrgSummary = {
   subscriptionStatus: string | null;
   dataAddonActive: boolean;
   limitOverrides: LimitOverrides | null;
+  orgType: string | null;
+  publicMapEnabled: boolean;
   currentPeriodEnd: string | null;
   trialEndsAt: string | null;
   createdAt: string | null;
@@ -113,6 +115,19 @@ export async function setDataAddon(orgId: string, active: boolean): Promise<void
     body: JSON.stringify({ active }),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+/** Public live map at live.shuttler.net/<slug>. The backend refuses K-12 orgs. */
+export async function setPublicMap(orgId: string, enabled: boolean): Promise<void> {
+  const res = await fetch(`${API}/super-admin/orgs/${orgId}/public-map`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${await token()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `HTTP ${res.status}`);
 }
 
 export async function extendTrial(orgId: string, days: number): Promise<string> {
