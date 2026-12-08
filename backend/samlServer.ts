@@ -47,7 +47,7 @@ import {
 import { shouldNotifyOfStopRequest } from './requestRouting';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
-import { canEnablePublicMap } from './publicMap';
+import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
 import { PublicMapFeed, type PublicMapSource } from './publicMapFeed';
 import { buildOrgReport, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
@@ -673,6 +673,8 @@ app.get('/orgs', async (_req: Request, res: Response) => {
           primaryColor: extra?.primaryColor ?? null,
           approved: extra?.approved ?? false,
           listed: isOrgListed(extra),
+          // shuttler.net's "Find your school" links to live.shuttler.net/<slug> when true.
+          publicMap: isPublicMapAllowed(extra),
         };
       })
       // Unreviewed self-serve applications shouldn't be selectable — keeps the
