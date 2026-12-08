@@ -1,6 +1,6 @@
 // location/LocationContext.tsx
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import {
@@ -392,7 +392,10 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
 
     // Request background permission so watchPositionAsync keeps running when app is backgrounded.
     // This is best-effort - sharing still works foreground-only if denied.
-    await Location.requestBackgroundPermissionsAsync().catch(() => {});
+    // iOS only: the Android build doesn't declare ACCESS_BACKGROUND_LOCATION.
+    if (Platform.OS === 'ios') {
+      await Location.requestBackgroundPermissionsAsync().catch(() => {});
+    }
 
     // ✅ Single initial write attempt (no duplicates)
     try {
