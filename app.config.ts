@@ -29,7 +29,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'Shuttler',
   slug: 'shuttler',
   version: '1.2.1',
-  scheme: 'shuttler',
+  // 'com.shuttler.app' is where expo-auth-session's Google provider returns on
+  // Android (`${applicationId}:/oauthredirect`); without it the sign-in tab
+  // never hands control back to the app.
+  scheme: ['shuttler', 'com.shuttler.app'],
   orientation: 'portrait',
   icon: './assets/icon.png',
   owner: "brenotebet",
