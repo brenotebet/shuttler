@@ -10,6 +10,7 @@
 // admins may use it) — Firebase password sign-in never touches this server.
 
 import { createHash } from 'crypto';
+import { isTrialExpired } from './billingPolicy';
 
 const SOCIAL_PROVIDERS = ['google.com', 'apple.com'];
 const SOCIAL_AUTH_METHODS = ['email', 'google', 'email+google'];
@@ -210,6 +211,31 @@ export function orgSessionRejection(
 ): string | null {
   if ((authMethod ?? 'email') === 'saml' && provider !== 'custom') {
     return 'This organization signs in through SSO. Sign in with "Continue with SSO" to manage it.';
+  }
+  return null;
+}
+
+/** Subscription states whose members may use the app (firestore.rules' orgIsActive). */
+const SAML_SIGN_IN_STATUSES = ['trialing', 'active', 'past_due'];
+
+/**
+ * Error message when an org's subscription doesn't allow SSO sign-in, or null
+ * when it does. Mirrors orgIsActive in firestore.rules: past_due (Stripe still
+ * retrying a failed payment) keeps working, as it does for every other sign-in
+ * method. SAML orgs are SSO-only, admins included, so turning SSO off on
+ * past_due would also lock the admin out of the billing screen that fixes it.
+ * Used by the SAML login/ACS/metadata endpoints (loadOrgSamlConfig).
+ */
+export function samlSubscriptionRejection(
+  subscriptionStatus: string | null | undefined,
+  trialEndsAtMs: number | null | undefined,
+  nowMs: number = Date.now(),
+): string | null {
+  if (!SAML_SIGN_IN_STATUSES.includes(subscriptionStatus ?? '')) {
+    return 'Org subscription is not active';
+  }
+  if (isTrialExpired(subscriptionStatus, trialEndsAtMs, nowMs)) {
+    return "This organization's free trial has ended";
   }
   return null;
 }
