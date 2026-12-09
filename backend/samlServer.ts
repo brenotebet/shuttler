@@ -1893,6 +1893,13 @@ app.delete('/account', requireAuth, async (req: Request, res: Response) => {
 
       const batch = admin.firestore().batch();
       batch.delete(orgRef.collection('users').doc(uid));
+      // A driver's bus doc (keyed by uid) holds their last GPS fix while they
+      // share. The app clears it when a shift ends or at the next sign-in
+      // (busReconcile), and neither happens after the account is gone — e.g.
+      // deleted from Profile mid-shift. Deleted in the same batch as the user
+      // doc, so the rules stop the phone from writing it again (no member doc).
+      // A no-op for riders, who have no bus doc.
+      batch.delete(orgRef.collection('buses').doc(uid));
       const pubRef = orgRef.collection('publicUsers').doc(uid);
       const pubSnap = await pubRef.get();
       if (pubSnap.exists) batch.delete(pubRef);
