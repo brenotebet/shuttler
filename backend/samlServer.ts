@@ -66,6 +66,7 @@ import {
   requiresMemberApproval,
   samlReplayExpiryMs,
   samlReplayKey,
+  samlSubscriptionRejection,
   type ParentApplication,
   socialSignInRejection,
   ssoActivationRejection,
@@ -324,11 +325,9 @@ async function loadOrgSamlConfig(orgSlug: string): Promise<OrgSamlConfig> {
 
   const org = orgDoc.data()!;
 
-  if (!['trialing', 'active'].includes(org.subscriptionStatus)) {
-    throw Object.assign(new Error('Org subscription is not active'), { status: 403 });
-  }
-  if (isTrialExpired(org.subscriptionStatus, org.trialEndsAt?.toMillis?.())) {
-    throw Object.assign(new Error("This organization's free trial has ended"), { status: 403 });
+  const subscriptionError = samlSubscriptionRejection(org.subscriptionStatus, org.trialEndsAt?.toMillis?.());
+  if (subscriptionError) {
+    throw Object.assign(new Error(subscriptionError), { status: 403 });
   }
 
   if (!org.samlConfig) {
