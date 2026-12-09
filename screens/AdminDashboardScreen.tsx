@@ -539,14 +539,15 @@ export default function AdminDashboardScreen() {
   // Previously they kept their mount-time start and counted yesterday forever.
   const dayStartMs = startOfDay(tick);
 
-  // All drivers/admins in the org
+  // All drivers/admins in the org. Filtered by Firestore, not on the phone:
+  // listening to the whole users collection read every rider's doc on open
+  // and re-read one each time any rider signed in or saved a push token.
   useEffect(() => {
     if (!orgId) return;
     return onSnapshot(
-      collection(db, 'orgs', orgId, 'users'),
+      query(collection(db, 'orgs', orgId, 'users'), where('role', 'in', ['driver', 'admin'])),
       (snap) => {
-        const all = snap.docs.map((d) => ({ uid: d.id, ...(d.data() as any) }));
-        setDrivers(all.filter((u) => u.role === 'driver' || u.role === 'admin'));
+        setDrivers(snap.docs.map((d) => ({ uid: d.id, ...(d.data() as any) })));
         setLoading(false);
       },
       (err) => {
