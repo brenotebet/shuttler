@@ -201,10 +201,14 @@ export default function OrgReport({ org }: { org: OrgSummary }) {
     if (!node || !w) return;
     const styles = [...document.head.querySelectorAll('style, link[rel="stylesheet"]')].map((s) => s.outerHTML).join('');
     w.document.write(
-      `<!doctype html><html><head><meta charset="utf-8"><title>${org.name ?? 'Org'} report</title>${styles}` +
+      `<!doctype html><html><head><meta charset="utf-8"><title></title>${styles}` +
       `<style>body{background:#fff;padding:24px}@page{margin:14mm}</style></head><body>${node.outerHTML}</body></html>`,
     );
     w.document.close();
+    // The org name comes from the public signup form. Set it as text, never
+    // as markup: this window shares the panel's origin (and its sign-in), so
+    // a name like "</title><script>…" would run with super-admin access.
+    w.document.title = `${org.name ?? 'Org'} report`;
     // Stylesheet <link>s load async; print once they're in (or after a short fallback).
     let printed = false;
     const go = () => { if (printed || w.closed) return; printed = true; w.focus(); w.print(); };
