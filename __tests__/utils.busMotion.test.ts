@@ -6,6 +6,8 @@ import {
   shouldJumpToPosition,
   shouldWriteBusPosition,
   WRITE_MIN_INTERVAL_MS,
+  polledGlideDurationMs,
+  POLL_GLIDE_SLACK_MS,
 } from '../src/utils/busMotion';
 
 const origin = { latitude: 38.6, longitude: -89.8 };
@@ -66,6 +68,22 @@ describe('glideDurationMs', () => {
   it('falls back to the default when there is no usable previous update', () => {
     expect(glideDurationMs(null, 5000)).toBe(DEFAULT_GLIDE_MS);
     expect(glideDurationMs(5000, 5000)).toBe(DEFAULT_GLIDE_MS);
+  });
+});
+
+describe('polledGlideDurationMs', () => {
+  const POLL_MS = 5000;
+
+  it('glides at least one poll plus the request, so the bus never sits still between polls', () => {
+    // Driver writes 4 s apart, page polls every 5 s.
+    expect(polledGlideDurationMs(1000, 5000, POLL_MS)).toBe(POLL_MS + POLL_GLIDE_SLACK_MS);
+    expect(polledGlideDurationMs(null, 5000, POLL_MS)).toBe(POLL_MS + POLL_GLIDE_SLACK_MS);
+  });
+
+  it('keeps the longer write gap when a poll skipped a write', () => {
+    // Two writes 4 s apart landed in one poll: the received gap is 8 s (clamped to 6 s).
+    expect(polledGlideDurationMs(1000, 9000, POLL_MS)).toBe(glideDurationMs(1000, 9000));
+    expect(glideDurationMs(1000, 9000)).toBeGreaterThan(POLL_MS + POLL_GLIDE_SLACK_MS);
   });
 });
 
