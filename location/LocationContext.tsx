@@ -28,6 +28,7 @@ import { notifyStudentRequestCancelled } from '../src/utils/pushNotifications';
 import { showAlert } from '../src/utils/alerts';
 import { ONLINE_BUS_STALE_SECONDS } from '../src/constants/stops';
 import { shouldWriteBusPosition } from '../src/utils/busMotion';
+import { shiftLeftItsOrg } from '../src/utils/shiftOrg';
 
 type LocationContextType = {
   isSharing: boolean;
@@ -270,12 +271,12 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     );
   };
 
-  const markOffline = async (uid: string) => {
-    if (!orgId) return;
+  const markOffline = async (uid: string, targetOrgId: string = orgId) => {
+    if (!targetOrgId) return;
     // Doc delete is forbidden by rules; set online=false and clear the last
     // known position instead — otherwise it stays readable by every org
     // member (admins, other drivers) indefinitely after the shift ends.
-    const busRef = doc(db, 'orgs', orgId, 'buses', uid);
+    const busRef = doc(db, 'orgs', targetOrgId, 'buses', uid);
     await setDoc(
       busRef,
       {
@@ -330,6 +331,18 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     stopSharing().catch((err) => console.error('Role-change auto-stop failed:', err));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, isSharing]);
+
+  // End the shift if the selected org changes under it ("Switch Organization",
+  // org or account deleted). The GPS callback keeps the org it started with,
+  // and the orgId claim keeps the driver role, so without this the driver
+  // would go on broadcasting to the old org from the org picker, with no Stop
+  // button on screen. stopSharing() ends it in the shift's own org.
+  useEffect(() => {
+    if (!isSharing) return;
+    if (!shiftLeftItsOrg(sessionOrgId.current, orgId)) return;
+    stopSharing().catch((err) => console.error('Org-change auto-stop failed:', err));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orgId, isSharing]);
 
   // ✅ AppState reminder only: do NOT force driver offline when app backgrounds.
   // Drivers should only go offline when they explicitly stop sharing, or after stale startup reconciliation.
@@ -516,6 +529,9 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     // inactivity/schedule auto-stop) bails out instead of cancelling riders'
     // requests twice, and GPS callbacks during teardown stop writing.
     currentUid.current = null;
+    // The org this shift started in: the selected org may already be another
+    // one (or none) when this runs after "Switch Organization".
+    const shiftOrgId = sessionOrgId.current || orgId;
 
     // Close session doc before anything else so the timestamp is accurate
     if (sessionDocId.current && sessionOrgId.current) {
@@ -538,9 +554,9 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
         watchSub.current = null;
       }
 
-      await markOffline(uid);
-      await cancelActiveStopRequestsForDriver(uid, orgId);
-      await cancelPendingStopRequestsIfNoBusesOnline(uid, orgId);
+      await markOffline(uid, shiftOrgId);
+      await cancelActiveStopRequestsForDriver(uid, shiftOrgId);
+      await cancelPendingStopRequestsIfNoBusesOnline(uid, shiftOrgId);
     } catch (err) {
       console.error('Error during stopSharing:', {
         code: (err as any)?.code,
