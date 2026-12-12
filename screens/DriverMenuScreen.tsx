@@ -22,6 +22,7 @@ import { db } from '../firebase/firebaseconfig';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase/firebaseconfig';
 import { clearSamlSession } from '../src/auth/samlAuth';
+import { clearPushToken } from '../src/utils/pushNotifications';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import MenuItem from '../components/MenuItem';
@@ -260,6 +261,15 @@ export default function DriverMenuScreen() {
     );
   };
 
+  // Switching keeps the user signed in, so take this device's push token off
+  // the old org's user doc first, or that org's stop-request alerts keep
+  // arriving here.
+  const handleSwitchOrg = () => {
+    const uid = auth.currentUser?.uid;
+    if (uid && org?.orgId) clearPushToken(org.orgId, uid);
+    clearOrg();
+  };
+
   const confirmLogout = async () => {
     try {
       // 1️⃣ Stop location sharing FIRST
@@ -447,7 +457,7 @@ export default function DriverMenuScreen() {
       icon="swap-horiz"
       title="Switch Organization"
       description={org?.name ? `Currently: ${org.name}` : 'Switch to a different organization'}
-      onPress={() => clearOrg()}
+      onPress={handleSwitchOrg}
     />
   );
   const logoutItem = (

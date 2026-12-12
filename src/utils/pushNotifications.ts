@@ -2,8 +2,24 @@
 // Client-side helpers that call backend endpoints to send push notifications.
 // All functions are fire-and-forget; errors are swallowed so callers never need
 // to handle notification failures.
+import { doc, setDoc } from 'firebase/firestore';
 import { SHUTTLER_API_URL } from '../../config';
-import { auth } from '../../firebase/firebaseconfig';
+import { auth, db } from '../../firebase/firebaseconfig';
+
+/**
+ * Takes this device's push token off the user's doc in an org the device is
+ * leaving while still signed in ("Switch Organization"), so that org's alerts
+ * stop arriving here. usePushToken saves the token again for the next org.
+ * Not awaited by callers: Firestore queues the write while offline, and the
+ * user stays signed in, so it still goes through.
+ */
+export function clearPushToken(orgId: string, uid: string): void {
+  setDoc(
+    doc(db, 'orgs', orgId, 'users', uid),
+    { expoPushToken: null },
+    { merge: true },
+  ).catch(() => {});
+}
 
 async function post(path: string, body: object): Promise<void> {
   const token = await auth.currentUser?.getIdToken();
