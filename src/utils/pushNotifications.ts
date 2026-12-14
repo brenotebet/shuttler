@@ -60,7 +60,7 @@ export async function notifyStudentApproaching(
 export async function notifyStudentRequestCancelled(
   orgId: string,
   studentUid: string,
-  reason: 'driver_offline' | 'no_buses_online' | 'driver_skipped',
+  reason: 'driver_offline' | 'no_buses_online' | 'driver_skipped' | 'driver_no_show',
 ): Promise<void> {
   try {
     await post('/notifications/stop-request-cancelled', { orgId, studentUid, reason });
@@ -74,9 +74,13 @@ export async function notifyStudentCompleted(
   orgId: string,
   studentUid: string,
   stopName: string,
+  /** The pickup is awaiting the rider's "did you get on?" answer (drive-by). */
+  needsConfirmation = false,
 ): Promise<void> {
   try {
-    await post('/notifications/stop-completed', { orgId, studentUid, stopName });
+    await post('/notifications/stop-completed', needsConfirmation
+      ? { orgId, studentUid, stopName, needsConfirmation: true }
+      : { orgId, studentUid, stopName });
   } catch {
     // Non-critical
   }

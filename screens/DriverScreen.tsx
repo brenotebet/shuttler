@@ -58,6 +58,7 @@ import { getPlanLimits, planFor } from '../src/constants/planLimits';
 import { useOrg, Stop, Route } from '../src/org/OrgContext';
 import { isRouteActive, getTodayScheduleText, getNextOpenText } from '../src/utils/scheduleUtils';
 import { requestMatchesBusRoute } from '../src/utils/routeDisplay';
+import { describeBusPosition, busPositionLabel } from '../src/utils/busPosition';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useFirstLoginOnboarding } from '../src/hooks/useFirstLoginOnboarding';
 import { hapticDriverOnline } from '../src/utils/haptics';
@@ -230,6 +231,9 @@ export default function DriverScreen() {
   const [otherBusesRaw, setOtherBusesRaw] = useState<OtherBusRaw[]>([]);
   const [otherDriverNames, setOtherDriverNames] = useState<Record<string, string>>({});
   const otherNameInFlightRef = useRef<Set<string>>(new Set());
+  // Last stop each other bus was seen at, so a bus between stops reads
+  // "Left X → Y" instead of "at" whichever stop is nearest.
+  const otherBusLastStopRef = useRef<Record<string, string>>({});
   const boardingSlideAnim = useRef(new Animated.Value(0)).current;
   const [boardingCardHeight, setBoardingCardHeight] = useState(220);
 
@@ -444,14 +448,23 @@ export default function DriverScreen() {
       const routeStops: Stop[] = route
         ? route.stopIds.map((id) => stopById.get(id)).filter((s): s is Stop => s !== undefined)
         : orgStops;
-      const nearest = routeStops.length > 0 ? getNearestStop(bus.latitude, bus.longitude, routeStops) : null;
-      const next = nearest ? nextStopFromNearest(nearest.id, routeStops) : (routeStops[0] ?? null);
+      const position = describeBusPosition(
+        bus.latitude,
+        bus.longitude,
+        routeStops,
+        otherBusLastStopRef.current[bus.id] ?? null,
+        // The exit radius, not the arrival one: other buses arrive here only
+        // every ~4 s (≈45 m at campus speed), which can skip a 23 m circle
+        // when a bus drives past a stop without stopping.
+        EXIT_RADIUS_M,
+      );
+      if (position?.kind === 'at') otherBusLastStopRef.current[bus.id] = position.stop.id;
       return {
         id: bus.id,
         driverName: otherDriverNames[bus.id] ?? null,
         routeName: route?.name ?? null,
-        currentStop: nearest?.name ?? null,
-        nextStop: next?.name ?? null,
+        currentStop: busPositionLabel(position),
+        nextStop: position && position.kind !== 'near' ? position.next?.name ?? null : null,
         isFresh: bus.isFresh,
       };
     });
@@ -780,19 +793,31 @@ export default function DriverScreen() {
           studentUid = current.studentUid ?? null;
           stopName = current.stop?.name ?? null;
 
-          tx.update(ref, {
-            status: 'completed',
-            completedAt: serverTimestamp(),
-            completedReason: 'proximity_drive_by',
-            driverUid: current?.driverUid ?? current?.driverId ?? driverUid,
-          });
+          // Waiting near the stop and leaving doesn't prove anyone got on
+          // (the rider may have walked off). A rider with an account is
+          // asked to confirm, like the boarding-count flow; the request keeps
+          // completedReason 'proximity_drive_by' so an unanswered one counts
+          // as unconfirmed, not as a pickup (isUnconfirmedDriveBy).
+          tx.update(ref, studentUid
+            ? {
+                status: 'awaiting_confirmation',
+                confirmationExpiresAtMs: Date.now() + 5 * 60 * 1000,
+                completedReason: 'proximity_drive_by',
+                driverUid: current?.driverUid ?? current?.driverId ?? driverUid,
+              }
+            : {
+                status: 'completed',
+                completedAt: serverTimestamp(),
+                completedReason: 'proximity_drive_by',
+                driverUid: current?.driverUid ?? current?.driverId ?? driverUid,
+              });
         });
 
         if (studentUid) {
-          void notifyStudentCompleted(orgId, studentUid, stopName ?? 'your stop');
+          void notifyStudentCompleted(orgId, studentUid, stopName ?? 'your stop', true);
         }
         if (stopName) {
-          showToast(`Completed pickup at ${stopName}`, 'success');
+          showToast(`Left ${stopName}. Rider asked to confirm pickup`, 'success');
         }
       } catch (err) {
         console.error('Failed to complete stop request from proximity', err);
@@ -1032,6 +1057,38 @@ export default function DriverScreen() {
     });
   }, [otherBusesRaw, orgId]);
 
+  // The bus reached the stop but the rider isn't there (asked too early, or
+  // walked off). Cancels as a no-show so the request stops counting as a
+  // waiting rider, and the report can tell these apart from skipped stops.
+  const handleNoShowRequest = useCallback((reqId: string, studentUid: string | null, stopName: string) => {
+    Alert.alert(
+      'No one at this stop?',
+      `The student at ${stopName} will be told the bus came by and can request again when they're at the stop.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark no-show',
+          style: 'destructive',
+          onPress: async () => {
+            if (!orgId) return;
+            try {
+              await updateDoc(doc(db, 'orgs', orgId, 'stopRequests', reqId), {
+                status: 'cancelled',
+                cancelledReason: 'driver_no_show',
+                cancelledAt: serverTimestamp(),
+              });
+              if (studentUid) {
+                void notifyStudentRequestCancelled(orgId, studentUid, 'driver_no_show');
+              }
+            } catch (e) {
+              console.error('[no-show request]', e);
+            }
+          },
+        },
+      ],
+    );
+  }, [orgId]);
+
   const handleSkipRequest = useCallback((reqId: string, studentUid: string | null, stopName: string) => {
     Alert.alert(
       "Can't reach this stop?",
@@ -1110,6 +1167,10 @@ export default function DriverScreen() {
           batch.update(doc(db, 'orgs', orgId, 'stopRequests', req.id), {
             status: 'awaiting_confirmation',
             confirmationExpiresAtMs: Date.now() + 5 * 60 * 1000,
+            // Overwrites a 'proximity_drive_by' left behind when the rider
+            // answered "not yet" to an earlier drive-by: the driver logged
+            // this boarding, so it counts even if left unanswered.
+            completedReason: 'driver_boarding_save',
             driverUid: req?.driverUid ?? req?.driverId ?? driverId,
           });
         } else {
@@ -1623,13 +1684,24 @@ export default function DriverScreen() {
                             <Text style={styles.feedStudent}>{studentLabel}</Text>
                             <Text style={styles.feedMeta}>Requested {formatTimeAgo(createdAtMs)}</Text>
                           </View>
-                          <TouchableOpacity
-                            style={styles.feedSkipBtn}
-                            onPress={() => handleSkipRequest(req.id, req.studentUid ?? null, stop.name)}
-                            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                          >
-                            <Text style={styles.feedSkipText}>Skip</Text>
-                          </TouchableOpacity>
+                          {req?.arrivedAt ? (
+                            <TouchableOpacity
+                              style={styles.feedSkipBtn}
+                              onPress={() => handleNoShowRequest(req.id, req.studentUid ?? null, stop.name)}
+                              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                              accessibilityLabel={`No one here, mark ${studentLabel} as a no-show`}
+                            >
+                              <Text style={styles.feedSkipText}>No one here</Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.feedSkipBtn}
+                              onPress={() => handleSkipRequest(req.id, req.studentUid ?? null, stop.name)}
+                              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                            >
+                              <Text style={styles.feedSkipText}>Skip</Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
                       );
                     })}
@@ -1721,9 +1793,13 @@ export default function DriverScreen() {
                 </View>
                 <View style={styles.otherBusStops}>
                   <Icon name="place" size={13} color={GRAY_400} />
-                  <Text style={styles.otherBusStopLabel}>{bus.currentStop ?? 'En route'}</Text>
-                  <Icon name="arrow-forward" size={13} color={GRAY_300} />
-                  <Text style={styles.otherBusStopLabel}>{bus.nextStop ?? '—'}</Text>
+                  <Text style={styles.otherBusStopLabel}>{bus.currentStop}</Text>
+                  {bus.nextStop ? (
+                    <>
+                      <Icon name="arrow-forward" size={13} color={GRAY_300} />
+                      <Text style={styles.otherBusStopLabel}>{bus.nextStop}</Text>
+                    </>
+                  ) : null}
                 </View>
               </View>
             ))}

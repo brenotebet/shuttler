@@ -51,6 +51,18 @@ describe('requestOutcome', () => {
     expect(requestOutcome('awaiting_confirmation', null)).toBe('completed');
     expect(requestOutcome('cancelled', 'ttl_expired_15m')).toBe('expired');
     expect(requestOutcome('cancelled', 'driver_skipped')).toBe('driverSkipped');
+    expect(requestOutcome('cancelled', 'driver_no_show')).toBe('noShow');
+  });
+
+  it('does not count an unanswered drive-by as a pickup', () => {
+    expect(requestOutcome('awaiting_confirmation', null, 'proximity_drive_by')).toBe('unconfirmed');
+    expect(requestOutcome('completed', null, 'unconfirmed_drive_by')).toBe('unconfirmed');
+    // Confirmed drive-bys and unanswered driver-logged boardings still count.
+    expect(requestOutcome('completed', null, 'rider_confirmed')).toBe('completed');
+    expect(requestOutcome('completed', null, 'confirmation_auto_expired')).toBe('completed');
+    expect(requestOutcome('awaiting_confirmation', null, 'driver_boarding_save')).toBe('completed');
+    // A rider who said "not yet" reopens the request; the old tag doesn't make it unconfirmed.
+    expect(requestOutcome('cancelled', 'driver_no_show', 'proximity_drive_by')).toBe('noShow');
     expect(requestOutcome('cancelled', null)).toBe('riderCancelled');
     expect(requestOutcome('pending', null)).toBe('open');
   });
@@ -63,6 +75,7 @@ describe('buildOrgReport', () => {
     completedAtMs: null,
     status: 'completed',
     cancelledReason: null,
+    completedReason: null,
     stopName: 'Library',
     driverUid: 'd1',
     riderUid: 'r1',

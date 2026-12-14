@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import admin from 'firebase-admin';
 import cron from 'node-cron';
 import { sendEmail, weeklyDigestTemplate } from './mailer';
+import { isUnconfirmedDriveBy } from './orgReport';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY ?? '' });
 const MODEL = 'claude-haiku-4-5-20251001';
@@ -362,7 +363,7 @@ async function buildPeriodStats(orgId: string, daysBack: number): Promise<{
       .where('createdAt', '<', sinceTs)
       .select('count').get(),
     orgRef.collection('driverSessions').where('startedAt', '>=', sinceTs).get(),
-    orgRef.collection('stopRequests').where('createdAt', '>=', sinceTs).select('status', 'createdAt').get(),
+    orgRef.collection('stopRequests').where('createdAt', '>=', sinceTs).select('status', 'createdAt', 'completedReason').get(),
   ]);
   const adminData = adminSnap.docs[0]?.data();
 
@@ -400,6 +401,7 @@ async function buildPeriodStats(orgId: string, daysBack: number): Promise<{
   let requestsCancelled = 0;
   requestsSnap.docs.forEach((d) => {
     const status = d.data().status;
+    if (isUnconfirmedDriveBy(status, d.data().completedReason)) return;
     if (status === 'completed' || status === 'awaiting_confirmation') requestsCompleted += 1;
     else if (status === 'cancelled') requestsCancelled += 1;
   });
