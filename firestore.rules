@@ -180,7 +180,9 @@ service cloud.firestore {
       // /saml/exchange links accounts by email, so it must stay server-written.
       // Approval fields are server-written too (a pending member may still
       // save their push token, so they hear when they're approved).
-      // Admins may also set defaultRouteId on any member's doc.
+      // defaultRouteId is the route an admin assigned a driver, which
+      // busRouteAllowed enforces when drivers can't choose: only an admin
+      // may set it (the branch below), or a driver could reassign themselves.
       allow update: if signedIn() && (
         (
           request.auth.uid == uid
@@ -189,7 +191,7 @@ service cloud.firestore {
           && !request.resource.data.diff(resource.data).affectedKeys()
               .hasAny(['email', 'uid', 'ssoLinkedFrom', 'approvalStatus', 'approvalRequest',
                        'approvalRequestedAt', 'approvedAt', 'approvedBy', 'declinedAt',
-                       'declinedBy', 'declineReason', 'relationship'])
+                       'declinedBy', 'declineReason', 'relationship', 'defaultRouteId'])
           // Until approved, a member may only save a push token and login time.
           // The admin approves a K-12 parent by checking this doc's phone and
           // name against the school's records, so the applicant must not be
