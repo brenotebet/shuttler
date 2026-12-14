@@ -67,6 +67,7 @@ import { showAlert } from '../src/utils/alerts';
 import { showToast } from '../src/components/Toast';
 import { notifyDriversNewRequest } from '../src/utils/pushNotifications';
 import { fetchDirections } from '../src/utils/directions';
+import { shouldRefreshDirections, type DirectionsFetchMark } from '../src/utils/directionsRefresh';
 import InfoBanner from '../components/InfoBanner';
 import AnnouncementBanner from '../components/AnnouncementBanner';
 import { STUDENT_REQUEST_TTL_MS, FRESHNESS_WINDOW_SECONDS, LATE_UPDATE_LABEL_SECONDS } from '../src/constants/stops';
@@ -898,6 +899,7 @@ export default function MapScreen() {
       : null;
   const waitingStopRef = useRef(waitingStop);
   waitingStopRef.current = waitingStop;
+  const waitingStopKey = waitingStop ? `${waitingStop.latitude},${waitingStop.longitude}` : null;
 
   // "N buses here" and the stop list animate in and out like the cards.
   const chooser = usePresence(groupChooser && !selectedBusId ? groupChooser : null);
@@ -1638,7 +1640,15 @@ export default function MapScreen() {
     }
 
     try {
+      const mark: DirectionsFetchMark = {
+        key: `${requestId}|${resolvedDriverId}`,
+        atMs: Date.now(),
+        from: { latitude: assigned.latitude, longitude: assigned.longitude },
+        gotRoute: false,
+      };
+      lastRouteFetchRef.current = mark;
       const { coords, eta: etaText } = await fetchDirections(assigned, request.stop);
+      mark.gotRoute = coords.length > 0;
       fullRouteRef.current = coords;
       setRouteCoords(coords);
       setEta(etaText);
@@ -1683,6 +1693,7 @@ export default function MapScreen() {
   };
 
   const fetchTimeout = useRef<NodeJS.Timeout | null>(null);
+  const lastRouteFetchRef = useRef<DirectionsFetchMark | null>(null);
   const driverOnline = useMemo(
     () => activeBusIds.includes(resolvedDriverId || ''),
     [activeBusIds, resolvedDriverId],
@@ -1699,8 +1710,18 @@ export default function MapScreen() {
     if (!busLoc) return;
 
     const full = fullRouteRef.current;
+    // This effect runs on every bus's position update (~every 4 s per bus);
+    // the directions request is throttled (see directionsRefresh.ts) while
+    // the trim below keeps the route line following the bus in between.
+    const mayFetch = shouldRefreshDirections(
+      lastRouteFetchRef.current,
+      `${requestId}|${resolvedDriverId}`,
+      busLoc,
+      Date.now(),
+    );
 
     if (!full || full.length === 0) {
+      if (!mayFetch) return;
       fetchTimeout.current = setTimeout(() => {
         fetchRoute();
       }, 250);
@@ -1730,6 +1751,7 @@ export default function MapScreen() {
       });
     }
 
+    if (!mayFetch) return;
     fetchTimeout.current = setTimeout(() => {
       fetchRoute();
     }, 1200);
@@ -1995,7 +2017,9 @@ export default function MapScreen() {
 
     const tick = async () => {
       try {
-        const busLoc = busLocations[selectedBusId] || lastCoords.current[selectedBusId];
+        // Read from the ref: this effect deliberately doesn't re-run on bus
+        // updates (see its deps), so busLocations here would be stale.
+        const busLoc = lastCoords.current[selectedBusId];
         // Time the bus to the rider's requested stop while they wait there,
         // otherwise to the rider.
         const target = waitingStopRef.current ?? userLocRef.current;
@@ -2036,8 +2060,12 @@ export default function MapScreen() {
       if (selectedEtaTimerRef.current) clearInterval(selectedEtaTimerRef.current as any);
       selectedEtaTimerRef.current = null;
     };
+    // Not keyed on busLocations: every bus's update gives every entry a new
+    // object, which restarted the 15 s interval and fetched on each update
+    // (a billed Routes request every ~4 s while the card is open). The
+    // waiting stop is a dep so a new request re-times the bus right away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBusId, busLocations[selectedBusId ?? '']]);
+  }, [selectedBusId, waitingStopKey]);
 
 
   useEffect(() => {
