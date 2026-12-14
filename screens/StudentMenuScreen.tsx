@@ -14,6 +14,7 @@ import MenuSectionLabel, { MenuSectionSpacer } from '../components/MenuSectionLa
 import { auth, db } from '../firebase/firebaseconfig';
 import { doc, setDoc } from 'firebase/firestore';
 import { clearSamlSession } from '../src/auth/samlAuth';
+import { clearPushToken } from '../src/utils/pushNotifications';
 import { useOrg } from '../src/org/OrgContext';
 import { useAuth } from '../src/auth/AuthProvider';
 import { spacing } from '../src/styles/common';
@@ -57,6 +58,14 @@ export default function StudentMenuScreen() {
         { text: 'Log out', style: 'destructive', onPress: confirmLogout },
       ],
     );
+  };
+
+  // Switching keeps the user signed in, so take this device's push token off
+  // the old org's user doc first, or that org's alerts keep arriving here.
+  const handleSwitchOrg = () => {
+    const uid = auth.currentUser?.uid;
+    if (uid && org?.orgId) clearPushToken(org.orgId, uid);
+    clearOrg();
   };
 
   const confirmLogout = async () => {
@@ -213,7 +222,7 @@ export default function StudentMenuScreen() {
           icon="swap-horiz"
           title="Switch Organization"
           description={org?.name ? `Currently: ${org.name}` : 'Switch to a different organization'}
-          onPress={() => clearOrg()}
+          onPress={handleSwitchOrg}
         />
 
         <MenuItem
