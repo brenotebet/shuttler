@@ -7,12 +7,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { APIProvider, Map, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
-  glideDurationMs,
   nextHeading,
+  polledGlideDurationMs,
   shouldJumpToPosition,
   type LatLng,
 } from '@shared/utils/busMotion';
-import { GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_MAP_ID } from './config';
+import { GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_MAP_ID, POLL_INTERVAL_MS } from './config';
 import type { PublicBus, PublicOrgConfig, PublicRoute } from './types';
 
 /** A bus that hasn't updated for this long is drawn faded (matches the app's freshness window). */
@@ -225,7 +225,9 @@ function BusMarkers({ org, buses, orgColor, clockOffsetMs }: Props) {
         anim.from = jump ? to : from;
         anim.to = to;
         anim.startMs = nowMs;
-        anim.durationMs = jump ? 0 : glideDurationMs(anim.lastUpdateMs, bus.updatedAtMs);
+        // Glide over the poll cadence, not just the driver's write gap, so the
+        // bus doesn't stop between polls (see polledGlideDurationMs).
+        anim.durationMs = jump ? 0 : polledGlideDurationMs(anim.lastUpdateMs, bus.updatedAtMs, POLL_INTERVAL_MS);
         anim.lastUpdateMs = bus.updatedAtMs;
       }
 

@@ -112,3 +112,23 @@ export function glideDurationMs(prevUpdateMs: number | null, nextUpdateMs: numbe
   if (prevUpdateMs === null || !(nextUpdateMs > prevUpdateMs)) return DEFAULT_GLIDE_MS;
   return Math.min(MAX_GLIDE_MS, Math.max(MIN_GLIDE_MS, nextUpdateMs - prevUpdateMs));
 }
+
+/** Allowance for the request itself on top of the poll interval (see polledGlideDurationMs). */
+export const POLL_GLIDE_SLACK_MS = 750;
+
+/**
+ * Glide length for a viewer that polls for positions (the public web map)
+ * instead of being pushed every write by a Firestore listener. A polled
+ * update lands one poll interval plus a request after the last one, but
+ * glideDurationMs is the gap between the driver's writes (about 4 s), so the
+ * marker arrives early and sits still until the next poll: move, pause, move.
+ * Gliding for at least one poll plus the request keeps it moving. Running a
+ * little long is harmless: the next poll re-aims the marker from wherever it is.
+ */
+export function polledGlideDurationMs(
+  prevUpdateMs: number | null,
+  nextUpdateMs: number,
+  pollIntervalMs: number,
+): number {
+  return Math.max(glideDurationMs(prevUpdateMs, nextUpdateMs), pollIntervalMs + POLL_GLIDE_SLACK_MS);
+}
