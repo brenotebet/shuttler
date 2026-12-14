@@ -19,12 +19,13 @@
 | Layer | Technology |
 |---|---|
 | Admin panel (web) | React 18 + Vite + Tailwind (`admin/`) |
+| Public live map (web) | React 18 + Vite + Google Maps (`web-map/`), served at live.shuttler.net |
 | Mobile | Expo SDK 54 / React Native 0.81, TypeScript (repo root) |
 | Backend | Node.js / Express, TypeScript (`backend/samlServer.ts`) |
 | Tracking | Driver phone GPS (`expo-location`) written to Firestore; riders listen with `onSnapshot` |
 | Payments | Stripe |
 | Auth | Firebase Auth (email/password, Google, Apple) + SAML SSO through the backend (custom tokens) |
-| Hosting | Backend: Railway · Admin panel: Vercel · Mobile: EAS Build/Submit |
+| Hosting | Backend: Railway · Admin panel + public live map: Vercel · Mobile: EAS Build/Submit |
 | Database | Firebase Firestore (`firestore.rules`, `firestore.indexes.json`) |
 | Errors | Sentry (`@sentry/react-native`, `@sentry/node`) |
 
@@ -45,6 +46,7 @@ shuttler/
 ├── firebase/              # Firebase client config
 ├── src/                   # auth/, hooks/, org/, utils/ (pure, unit-tested), constants/…
 ├── admin/                 # Admin panel (Vite + React), deployed to Vercel
+├── web-map/               # Public live map (Vite + React), live.shuttler.net; reads GET /public/live/:slug
 ├── backend/               # Express API (samlServer.ts + pure helper modules, one-off admin scripts)
 ├── scripts/               # Admin scripts (demo org, seeding, bus simulator, Firestore reset)
 ├── __tests__/             # Jest tests (utils.*, backend.*, rules.*)
@@ -85,6 +87,7 @@ shuttler/
 ## Known Issues & Gotchas
 
 - **iOS Safari nav overlap** — Fixed via JS dynamic padding. Do not revert to CSS-only solution.
+- **web-map shares `src/utils/busMotion.ts`** (via the `@shared` alias). Vercel installs only `web-map/`'s packages, so keep that file free of Expo/React Native imports, and keep `web-map/vite.config.ts` passing compiler options to esbuild directly (otherwise Vite finds the mobile `tsconfig.json` and fails on `expo/tsconfig.base`)
 - (Add other known bugs or quirks here as they come up)
 
 ---
@@ -92,8 +95,8 @@ shuttler/
 ## Testing
 
 - Jest + ts-jest. `npm test` runs `__tests__/utils.*` and `__tests__/backend.*` (pure logic, no Expo/RN setup)
-- Firestore rules tests (`__tests__/rules.*`) need the Firestore emulator (Java 11+): `npm run test:rules`. They are not part of `npm test`
-- CI (`.github/workflows/ci.yml`) on PRs and pushes to main: mobile typecheck (`npx tsc --noEmit`), backend typecheck + build, `npm test`. The admin panel is typechecked and built by Vercel's preview deploy
+- Firestore rules tests (`__tests__/rules.*`) need the Firestore emulator (Java 21+ for firebase-tools 14): `npm run test:rules`. They are not part of `npm test`
+- CI (`.github/workflows/ci.yml`) on PRs and pushes to main: mobile typecheck (`npx tsc --noEmit`), backend typecheck + build, `npm test`, and a separate "Firestore rules tests" job (`npm run test:rules`). The admin panel and `web-map/` are typechecked and built by Vercel's preview deploys
 - Before committing, always run the test suite and fix failures
 
 ---
@@ -105,12 +108,16 @@ shuttler/
 npm install --legacy-peer-deps
 npm install --prefix backend
 npm install --prefix admin
+npm install --prefix web-map
 
 # Start backend
 cd backend && npm run dev        # or from the root: npm run backend
 
 # Start admin panel
 cd admin && npm run dev
+
+# Start public live map
+cd web-map && npm run dev
 
 # Start mobile (Expo)
 npx expo start
@@ -124,6 +131,7 @@ npm run simulate
 ## Deployment
 
 - **Admin panel:** Vercel builds `admin/` (`tsc && vite build`); preview deploys on PRs
+- **Public live map:** Vercel builds `web-map/` (`tsc && vite build`) for live.shuttler.net. Off per org until a super admin turns it on; K-12 orgs can never be turned on. The backend serves it from `GET /public/live/:slug`; set `PUBLIC_MAP_ID_SECRET` on Railway so the opaque public bus IDs stay stable across restarts
 - **Backend:** Railway deploys automatically on every push to `main` (`shuttler-production.up.railway.app`), so a backend merge is a production deploy
 - **Firestore rules:** not deployed by CI. Run `firebase deploy --only firestore:rules` by hand after merging a rules change
 - **Mobile:** EAS: `npm run deploy:ios` / `npm run deploy:android` (production profile, auto-submit). See `docs/android-release.md`
