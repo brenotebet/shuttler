@@ -39,6 +39,7 @@ import { FRESHNESS_WINDOW_SECONDS, STALE_WINDOW_SECONDS } from '../src/constants
 import HeaderBar from '../components/HeaderBar';
 import ScreenContainer from '../components/ScreenContainer';
 import { useOrgTheme } from '../src/org/useOrgTheme';
+import { isUnconfirmedDriveBy } from '../src/utils/analyticsMetrics';
 
 function startOfDay(ms: number): number {
   const d = new Date(ms);
@@ -643,6 +644,7 @@ export default function AdminDashboardScreen() {
       if (!uid) return;
       if (!map[uid]) map[uid] = { completed: 0, cancelled: 0 };
       // awaiting_confirmation = driver logged the pickup, rider hasn't confirmed yet.
+      if (isUnconfirmedDriveBy(r.status, r.completedReason)) return;
       if (r.status === 'completed' || r.status === 'awaiting_confirmation') map[uid].completed += 1;
       else if (r.status === 'cancelled') map[uid].cancelled += 1;
     });

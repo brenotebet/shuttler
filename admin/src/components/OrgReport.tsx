@@ -142,7 +142,7 @@ function summaryText(orgName: string, r: Report): string {
     `Riders boarded: ${t.boardings}`,
     `Stop requests: ${t.requests} from ${t.uniqueRiders} riders`,
     `Completed: ${t.completed} (${t.completionRate ?? '—'}% of finished requests)`,
-    `Expired unanswered: ${t.expired} · Skipped by driver: ${t.driverSkipped} · Cancelled by rider: ${t.riderCancelled}`,
+    `Expired unanswered: ${t.expired} · Skipped by driver: ${t.driverSkipped} · Rider not at stop: ${t.noShow ?? 0} · Unconfirmed drive-bys: ${t.unconfirmed ?? 0} · Cancelled by rider: ${t.riderCancelled}`,
     r.wait.medianMinutes !== null ? `Typical wait for pickup: ${r.wait.medianMinutes} min (median), ${r.wait.avgMinutes} min average` : '',
     `Active drivers: ${t.activeDrivers}`,
   ];
@@ -305,10 +305,12 @@ export default function OrgReport({ org }: { org: OrgSummary }) {
               </div>
 
               <SectionTitle>What happened to requests</SectionTitle>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Stat label="Completed" value={t.completed} sub={pct(t.completed, t.requests)} />
                 <Stat label="Expired unanswered" value={t.expired} sub={pct(t.expired, t.requests)} />
                 <Stat label="Skipped by driver" value={t.driverSkipped} sub={pct(t.driverSkipped, t.requests)} />
+                <Stat label="Rider not at stop" value={t.noShow ?? 0} sub={pct(t.noShow ?? 0, t.requests)} />
+                <Stat label="Unconfirmed drive-by" value={t.unconfirmed ?? 0} sub={pct(t.unconfirmed ?? 0, t.requests)} />
                 <Stat label="Cancelled by rider" value={t.riderCancelled} sub={pct(t.riderCancelled, t.requests)} />
                 <Stat label="Still open" value={t.open} />
               </div>

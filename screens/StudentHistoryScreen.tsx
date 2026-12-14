@@ -98,6 +98,7 @@ export default function StudentHistoryScreen() {
             : item.cancelledReason === 'ttl_expired_15m'   ? 'Request timed out'
             : item.cancelledReason === 'student_cancelled' ? 'Cancelled by you'
             : item.cancelledReason === 'driver_skipped'    ? "Driver couldn't reach stop"
+            : item.cancelledReason === 'driver_no_show'    ? 'Bus came by, you weren\'t there'
             : 'Cancelled'
             : null;
 
