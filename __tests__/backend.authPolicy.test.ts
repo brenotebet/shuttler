@@ -20,6 +20,7 @@ import {
   SAML_CLOCK_DRIFT_MS,
   samlReplayExpiryMs,
   samlReplayKey,
+  samlSubscriptionRejection,
   socialSignInRejection,
   SSO_TEST_MAX_AGE_MS,
   ssoActivationRejection,
@@ -252,6 +253,31 @@ describe('orgSessionRejection', () => {
     expect(orgSessionRejection('email', 'password')).toBeNull();
     expect(orgSessionRejection(undefined, 'password')).toBeNull();
     expect(orgSessionRejection('phone', 'phone')).toBeNull();
+  });
+});
+
+describe('samlSubscriptionRejection', () => {
+  const NOW = Date.UTC(2026, 11, 9);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('allows SSO sign-in for trialing, active and past_due orgs', () => {
+    expect(samlSubscriptionRejection('trialing', NOW + DAY, NOW)).toBeNull();
+    expect(samlSubscriptionRejection('active', null, NOW)).toBeNull();
+    // Stripe is still retrying the payment; the admin must be able to sign in
+    // to fix the card, and the rules still let members use the app.
+    expect(samlSubscriptionRejection('past_due', null, NOW)).toBeNull();
+  });
+
+  it('blocks canceled, unpaid and missing subscriptions', () => {
+    expect(samlSubscriptionRejection('canceled', null, NOW)).toMatch(/not active/);
+    expect(samlSubscriptionRejection('unpaid', null, NOW)).toMatch(/not active/);
+    expect(samlSubscriptionRejection(undefined, null, NOW)).toMatch(/not active/);
+  });
+
+  it('blocks a trial that has ended', () => {
+    expect(samlSubscriptionRejection('trialing', NOW - DAY, NOW)).toMatch(/trial has ended/);
+    // A trial with no end date never expires (legacy / hand-provisioned orgs).
+    expect(samlSubscriptionRejection('trialing', null, NOW)).toBeNull();
   });
 });
 
