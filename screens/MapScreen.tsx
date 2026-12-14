@@ -3,6 +3,9 @@ import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, StyleSheet, ActivityIndicator, TouchableOpacity, Animated, Easing, FlatList, TouchableWithoutFeedback, Dimensions, Linking, ScrollView, AppState } from 'react-native'
 import { Text } from '../components/Text';
+import BusRouteTimeline from '../components/BusRouteTimeline';
+import { busEtaChipText } from '../src/utils/busEtaChip';
+import { compactBusLine } from '../src/utils/timelineRows';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -887,6 +890,14 @@ export default function MapScreen() {
     visibleRequest.status === 'accepted' ||
     visibleRequest.status === 'awaiting_confirmation'
   );
+  // The stop the rider is still waiting at (not once picked up). The bus
+  // card times buses to it instead of to the rider (busEtaChipText).
+  const waitingStop: { name: string; latitude: number; longitude: number } | null =
+    visibleRequest && (visibleRequest.status === 'pending' || visibleRequest.status === 'accepted')
+      ? visibleRequest.stop ?? null
+      : null;
+  const waitingStopRef = useRef(waitingStop);
+  waitingStopRef.current = waitingStop;
 
   // "N buses here" and the stop list animate in and out like the cards.
   const chooser = usePresence(groupChooser && !selectedBusId ? groupChooser : null);
@@ -1908,6 +1919,9 @@ export default function MapScreen() {
           routePaths[route.id],
           selectedLoc,
           headingKnown.current.has(cardBusId) ? selectedLoc.heading : null,
+          // The whole loop, so the card can still mark the rider's stop when
+          // it's further than the few stops it lists (BusRouteTimeline).
+          routeStops.length,
         )
       : null;
 
@@ -1926,6 +1940,7 @@ export default function MapScreen() {
 
     return {
       routeName: route?.name ?? null,
+      routeColor: route?.color ?? null,
       progress,
       nearStop,
       runsUntil: getRunsUntilText(route, new Date(), org?.timezone),
@@ -1970,6 +1985,7 @@ export default function MapScreen() {
 
   const selectedEtaTimerRef = useRef<NodeJS.Timeout | null>(null);
   const lastEtaFetchCoordsRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const lastEtaTargetRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (selectedEtaTimerRef.current) clearInterval(selectedEtaTimerRef.current as any);
@@ -1980,8 +1996,18 @@ export default function MapScreen() {
     const tick = async () => {
       try {
         const busLoc = busLocations[selectedBusId] || lastCoords.current[selectedBusId];
-        const userLoc = userLocRef.current;
-        if (!busLoc || !userLoc) return;
+        // Time the bus to the rider's requested stop while they wait there,
+        // otherwise to the rider.
+        const target = waitingStopRef.current ?? userLocRef.current;
+        if (!busLoc || !target) return;
+        const targetKey = `${target.latitude},${target.longitude}`;
+        const targetChanged = lastEtaTargetRef.current !== targetKey;
+        if (targetChanged) {
+          // Don't show the old target's time under the new label.
+          lastEtaTargetRef.current = targetKey;
+          lastEtaFetchCoordsRef.current = null;
+          setSelectedBusPopup((prev) => (prev ? { ...prev, etaToYou: null } : prev));
+        }
 
         // Skip if bus hasn't moved >30m since last fetch — avoids hammering directions API
         // while the bus is stopped at a stop or in traffic.
@@ -1992,7 +2018,7 @@ export default function MapScreen() {
 
         const { eta: e } = await fetchDirections(
           { latitude: busLoc.latitude, longitude: busLoc.longitude },
-          { latitude: userLoc.latitude, longitude: userLoc.longitude },
+          { latitude: target.latitude, longitude: target.longitude },
         );
 
         setSelectedBusPopup((prev) => ({
@@ -2098,11 +2124,16 @@ export default function MapScreen() {
           const ref = doc(db, 'orgs', orgId, 'stopRequests', requestId);
           const snap = await tx.get(ref);
           if (!snap.exists()) return;
-          if ((snap.data() as any)?.status !== 'awaiting_confirmation') return;
+          const current = snap.data() as any;
+          if (current?.status !== 'awaiting_confirmation') return;
           tx.update(ref, {
             status: 'completed',
             completedAt: serverTimestamp(),
-            completedReason: 'confirmation_auto_expired',
+            // A driver-logged boarding left unanswered is still a pickup; a
+            // drive-by nobody confirmed is not (see isUnconfirmedDriveBy).
+            completedReason: current?.completedReason === 'proximity_drive_by'
+              ? 'unconfirmed_drive_by'
+              : 'confirmation_auto_expired',
           });
         });
       } catch {
@@ -3176,6 +3207,13 @@ const handleConfirmSheetConfirm = async () => {
 
       {cardBusId && busLocations[cardBusId] && (() => {
         const loc = busLocations[cardBusId];
+        const busCardColor = selectedBusRoute?.routeColor ?? primaryColor;
+        const etaChipText = busEtaChipText({
+          etaText: selectedBusPopup?.etaToYou ?? null,
+          riderStop: waitingStop?.name ?? null,
+          atStop: selectedBusRoute?.progress?.atStop ?? null,
+          upcoming: selectedBusRoute?.progress?.upcoming ?? null,
+        });
         return (
           <Animated.View
             pointerEvents={busCard.exiting ? 'none' : 'box-none'}
@@ -3188,9 +3226,12 @@ const handleConfirmSheetConfirm = async () => {
             <View style={styles.busCloudInner}>
               <View style={styles.busCloudHeader}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.busCloudTitle} numberOfLines={1}>
-                    {selectedBusRoute?.routeName ?? 'Shuttle'}
-                  </Text>
+                  <View style={styles.busTitleRow}>
+                    <View style={[styles.busRouteDot, { backgroundColor: busCardColor }]} />
+                    <Text style={styles.busCloudTitle} numberOfLines={1}>
+                      {selectedBusRoute?.routeName ?? 'Shuttle'}
+                    </Text>
+                  </View>
                   {/* Always laid out (the name always resolves, "Driver" at
                       worst) so the card doesn't grow a line once it loads. */}
                   <Text
@@ -3210,62 +3251,88 @@ const handleConfirmSheetConfirm = async () => {
                 </TouchableOpacity>
               </View>
 
-              {loc.onBreak ? (
-                <Text style={[styles.busCloudText, styles.busCloudBreak]}>
-                  {loc.breakEndsAtMs && loc.breakEndsAtMs > Date.now()
-                    ? `On break · back in about ${Math.max(1, Math.round((loc.breakEndsAtMs - Date.now()) / 60_000))} min`
-                    : 'On break · back shortly'}
-                </Text>
-              ) : selectedBusPopup?.etaToYou ? (
-                <Text style={styles.busCloudText}>ETA to you: {selectedBusPopup.etaToYou}</Text>
+              {/* Status chips: the two things a rider decides on — how soon,
+                  and is there room. A break replaces both. */}
+              {(loc.onBreak || etaChipText || loc.occupancy) ? (
+              <View style={styles.busChipRow}>
+                {loc.onBreak ? (
+                  <View style={[styles.busChip, styles.busChipBreak]}>
+                    <Icon name="free-breakfast" size={15} color="#b45309" />
+                    <Text style={[styles.busChipText, { color: '#b45309' }]}>
+                      {loc.breakEndsAtMs && loc.breakEndsAtMs > Date.now()
+                        ? `On break · back in ~${Math.max(1, Math.round((loc.breakEndsAtMs - Date.now()) / 60_000))} min`
+                        : 'On break · back shortly'}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    {etaChipText ? (
+                      <View style={[styles.busChip, { backgroundColor: busCardColor + '1A' }]}>
+                        <Icon name="schedule" size={15} color={busCardColor} />
+                        <Text style={[styles.busChipText, { color: busCardColor }]}>
+                          {etaChipText}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {loc.occupancy ? (
+                      <View style={[
+                        styles.busChip,
+                        loc.occupancy === 'open' && styles.busChipOpen,
+                        loc.occupancy === 'filling' && styles.busChipFilling,
+                        loc.occupancy === 'full' && styles.busChipFull,
+                      ]}>
+                        <Icon
+                          name={loc.occupancy === 'full' ? 'block' : 'event-seat'}
+                          size={15}
+                          color={loc.occupancy === 'open' ? PRIMARY_COLOR : loc.occupancy === 'filling' ? '#d97706' : DANGER_COLOR}
+                        />
+                        <Text style={[
+                          styles.busChipText,
+                          loc.occupancy === 'open' && styles.busCloudOccupancyOpen,
+                          loc.occupancy === 'filling' && styles.busCloudOccupancyFilling,
+                          loc.occupancy === 'full' && styles.busCloudOccupancyFull,
+                        ]}>
+                          {loc.occupancy === 'open' ? 'Seats available'
+                            : loc.occupancy === 'filling' ? 'Filling up'
+                            : 'Bus full'}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </>
+                )}
+              </View>
               ) : null}
 
-              {selectedBusRoute?.progress ? (
-                <>
-                  <Text style={styles.busCloudStop}>
-                    {selectedBusRoute.progress.atStop
-                      ? `At ${selectedBusRoute.progress.atStop} now`
-                      : `Next stop: ${selectedBusRoute.progress.upcoming[0]}`}
-                  </Text>
-                  {(() => {
-                    const then = selectedBusRoute.progress.atStop
-                      ? selectedBusRoute.progress.upcoming
-                      : selectedBusRoute.progress.upcoming.slice(1);
-                    return then.length > 0 ? (
-                      <Text style={styles.busCloudMuted} numberOfLines={2}>
-                        {selectedBusRoute.progress.atStop ? 'Next: ' : 'Then: '}{then.join(' → ')}
-                      </Text>
-                    ) : null;
-                  })()}
-                </>
+              {/* During a ride the bottom card already tracks the rider's
+                  stop, so the bus card shrinks to one line and leaves room
+                  for the map. Otherwise it shows the full stop timeline. */}
+              {rideActive && selectedBusRoute?.progress ? (
+                compactBusLine(selectedBusRoute.progress.atStop, selectedBusRoute.progress.upcoming) ? (
+                  <View style={styles.busNearRow}>
+                    <Icon name="directions-bus" size={16} color={busCardColor} />
+                    <Text style={[styles.busCloudStop, { flexShrink: 1 }]} numberOfLines={1}>
+                      {compactBusLine(selectedBusRoute.progress.atStop, selectedBusRoute.progress.upcoming)}
+                    </Text>
+                  </View>
+                ) : null
+              ) : selectedBusRoute?.progress ? (
+                <BusRouteTimeline
+                  atStop={selectedBusRoute.progress.atStop}
+                  upcoming={selectedBusRoute.progress.upcoming}
+                  color={busCardColor}
+                  highlightStop={waitingStop?.name ?? null}
+                />
               ) : selectedBusRoute?.nearStop ? (
-                <Text style={styles.busCloudStop}>{selectedBusRoute.nearStop}</Text>
-              ) : null}
-
-              {(selectedBusRoute?.progress || selectedBusRoute?.runsUntil) ? (
-                <Text style={styles.busCloudMuted}>
-                  {[
-                    selectedBusRoute?.progress
-                      ? `Stop ${selectedBusRoute.progress.nextPosition} of ${selectedBusRoute.progress.totalStops} next`
-                      : null,
-                    selectedBusRoute?.runsUntil || null,
-                  ].filter(Boolean).join(' · ')}
-                </Text>
+                <View style={styles.busNearRow}>
+                  <Icon name="place" size={16} color={busCardColor} />
+                  <Text style={styles.busCloudStop}>{selectedBusRoute.nearStop}</Text>
+                </View>
               ) : null}
 
               <View style={styles.busCloudFooter}>
-                {loc.occupancy ? (
-                  <Text style={[
-                    styles.busCloudOccupancy,
-                    loc.occupancy === 'open' && styles.busCloudOccupancyOpen,
-                    loc.occupancy === 'filling' && styles.busCloudOccupancyFilling,
-                    loc.occupancy === 'full' && styles.busCloudOccupancyFull,
-                  ]}>
-                    {loc.occupancy === 'open' ? 'Seats available'
-                      : loc.occupancy === 'filling' ? 'Filling up'
-                      : 'Bus full'}
-                  </Text>
-                ) : <View />}
+                <Text style={styles.busCloudUpdated} numberOfLines={1}>
+                  {selectedBusRoute?.runsUntil ?? ''}
+                </Text>
                 <Text style={styles.busCloudUpdated}>
                   Updated {selectedBusPopup?.lastSeenText ?? formatLastSeen(loc.secondsAgo)}
                 </Text>
@@ -3914,21 +3981,10 @@ const styles = StyleSheet.create({
     color: GRAY_900,
     flex: 1,
   },
-  busCloudText: {
-    fontSize: 16,
-    color: GRAY_900,
-    marginBottom: 6,
-    fontWeight: '600',
-  },
   busCloudMuted: {
     fontSize: 14,
     color: GRAY_500,
     fontWeight: '600',
-    marginBottom: 4,
-  },
-  busCloudOccupancy: {
-    fontSize: 14,
-    fontWeight: '700',
     marginBottom: 4,
   },
   busCloudOccupancyOpen: { color: PRIMARY_COLOR },
@@ -3943,12 +3999,29 @@ const styles = StyleSheet.create({
   },
   stopCardBtnText: { color: WHITE, fontWeight: '700', fontSize: 15 },
   busCloudSubtitle: { fontSize: 13, color: GRAY_500, fontWeight: '600', marginTop: 1 },
-  busCloudBreak: { color: '#b45309' },
   busCloudStop: { fontSize: 15, color: GRAY_900, fontWeight: '700', marginBottom: 3 },
   busCloudFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   busCloudUpdated: { fontSize: 12, color: GRAY_400, fontWeight: '500' },
   busCloudOccupancyFilling: { color: '#d97706' },
   busCloudOccupancyFull: { color: DANGER_COLOR },
+  busTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  busRouteDot: { width: 10, height: 10, borderRadius: 5 },
+  busChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
+  busChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: GRAY_100,
+  },
+  busChipText: { fontSize: 13, fontWeight: '700', color: GRAY_700 },
+  busChipBreak: { backgroundColor: '#fef3c7' },
+  busChipOpen: { backgroundColor: PRIMARY_COLOR + '1A' },
+  busChipFilling: { backgroundColor: '#fef3c7' },
+  busChipFull: { backgroundColor: DANGER_COLOR + '1A' },
+  busNearRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   parentCtaCard: {
     position: 'absolute',
     left: 20,

@@ -379,6 +379,10 @@ export type OrgReport = {
     completed: number;
     riderCancelled: number;
     driverSkipped: number;
+    /** Missing from reports served by a backend older than this field. */
+    noShow?: number;
+    /** Drive-bys the rider never confirmed. Missing from older backends. */
+    unconfirmed?: number;
     expired: number;
     open: number;
     completionRate: number | null;

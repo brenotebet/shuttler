@@ -23,6 +23,20 @@ function req(overrides: Partial<RequestRecord>): RequestRecord {
 }
 
 describe('computeServicePerformance', () => {
+  it('counts unanswered drive-bys as neither pickups nor cancels', () => {
+    const base = { createdAtMs: null, arrivedAtMs: null, stopName: 'Library' };
+    const perf = computeServicePerformance([
+      { ...base, status: 'completed', completedReason: 'rider_confirmed' },
+      { ...base, status: 'completed', completedReason: 'unconfirmed_drive_by' },
+      { ...base, status: 'awaiting_confirmation', completedReason: 'proximity_drive_by' },
+      { ...base, status: 'cancelled', cancelledReason: 'driver_no_show' },
+    ]);
+    expect(perf.completed).toBe(1);
+    expect(perf.unconfirmed).toBe(2);
+    expect(perf.cancelled).toBe(1);
+    expect(perf.fulfillmentPct).toBe(25);
+  });
+
   it('computes average wait from request to arrival', () => {
     const records = [
       req({ createdAtMs: 0, arrivedAtMs: 4 * MIN }),

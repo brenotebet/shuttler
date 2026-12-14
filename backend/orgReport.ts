@@ -10,6 +10,7 @@ export type ReportRequest = {
   completedAtMs: number | null;
   status: string;
   cancelledReason: string | null;
+  completedReason: string | null;
   stopName: string;
   driverUid: string | null;
   riderUid: string | null;
@@ -36,6 +37,8 @@ export type OrgReport = {
     completed: number;
     riderCancelled: number;
     driverSkipped: number;
+    noShow: number;
+    unconfirmed: number;
     expired: number;
     open: number;
     completionRate: number | null;
@@ -139,12 +142,25 @@ export function parseReportRange(
   };
 }
 
-export type RequestOutcome = 'completed' | 'riderCancelled' | 'driverSkipped' | 'expired' | 'open';
+export type RequestOutcome = 'completed' | 'riderCancelled' | 'driverSkipped' | 'noShow' | 'unconfirmed' | 'expired' | 'open';
 
-export function requestOutcome(status: string, cancelledReason: string | null): RequestOutcome {
+/**
+ * A drive-by the rider never confirmed: the bus waited near the stop and
+ * left, the rider was asked "did you get on?" and didn't answer (or hasn't
+ * yet). Not counted as a pickup. Mirrors isUnconfirmedDriveBy in
+ * src/utils/analyticsMetrics.ts — keep in sync.
+ */
+export function isUnconfirmedDriveBy(status: string, completedReason: string | null | undefined): boolean {
+  if (completedReason === 'unconfirmed_drive_by') return true;
+  return status === 'awaiting_confirmation' && completedReason === 'proximity_drive_by';
+}
+
+export function requestOutcome(status: string, cancelledReason: string | null, completedReason: string | null = null): RequestOutcome {
+  if (isUnconfirmedDriveBy(status, completedReason)) return 'unconfirmed';
   if (status === 'completed' || status === 'awaiting_confirmation') return 'completed';
   if (status === 'cancelled') {
     if (cancelledReason === 'driver_skipped') return 'driverSkipped';
+    if (cancelledReason === 'driver_no_show') return 'noShow';
     if (cancelledReason && cancelledReason.startsWith('ttl_expired')) return 'expired';
     return 'riderCancelled';
   }
@@ -185,12 +201,12 @@ export function buildOrgReport(input: {
     return row;
   };
 
-  const outcomes: Record<RequestOutcome, number> = { completed: 0, riderCancelled: 0, driverSkipped: 0, expired: 0, open: 0 };
+  const outcomes: Record<RequestOutcome, number> = { completed: 0, riderCancelled: 0, driverSkipped: 0, noShow: 0, unconfirmed: 0, expired: 0, open: 0 };
   const riders = new Set<string>();
   const waits: number[] = [];
 
   for (const r of requests) {
-    const outcome = requestOutcome(r.status, r.cancelledReason);
+    const outcome = requestOutcome(r.status, r.cancelledReason, r.completedReason);
     outcomes[outcome] += 1;
     if (r.riderUid) riders.add(r.riderUid);
 
@@ -235,7 +251,7 @@ export function buildOrgReport(input: {
     .slice(0, 20)
     .map((f) => ({ question: f.question, answer: f.answer!.trim(), date: localDate(f.createdAtMs, tz) }));
 
-  const decided = outcomes.completed + outcomes.riderCancelled + outcomes.driverSkipped + outcomes.expired;
+  const decided = outcomes.completed + outcomes.riderCancelled + outcomes.driverSkipped + outcomes.noShow + outcomes.unconfirmed + outcomes.expired;
 
   return {
     range: { from: range.from, to: range.to, tz },

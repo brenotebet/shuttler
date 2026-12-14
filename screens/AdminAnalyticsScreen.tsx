@@ -336,6 +336,7 @@ interface StopRequestDoc {
   arrivedAt: any;
   stop?: { name?: string };
   cancelledReason?: string | null;
+  completedReason?: string | null;
 }
 
 interface FeedbackSummary {
@@ -810,6 +811,7 @@ function AnalyticsSection() {
     arrivedAtMs: r.arrivedAt?.toDate?.()?.getTime?.() ?? null,
     stopName: r.stop?.name ?? 'Unknown stop',
     cancelledReason: r.cancelledReason ?? null,
+    completedReason: r.completedReason ?? null,
   });
   const reqTs = (r: StopRequestDoc) => r.createdAt?.toDate?.()?.getTime?.() ?? 0;
   const reqFiltered = (opt.days ? requests.filter((r) => reqTs(r) >= cutoffMs) : requests).map(toRequestRecord);

@@ -49,7 +49,7 @@ import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
 import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
 import { PublicMapFeed, type PublicMapSource } from './publicMapFeed';
-import { buildOrgReport, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
+import { buildOrgReport, isUnconfirmedDriveBy, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
   cleanDeclineReason,
@@ -3177,7 +3177,7 @@ app.get('/super-admin/orgs/:orgId/overview', requireSuperAdmin, async (req: Requ
       orgRef.collection('buses').get(),
       orgRef.collection('stopRequests').where('status', 'in', ['pending', 'accepted']).count().get(),
       orgRef.collection('boardingCounts').where('createdAt', '>=', sinceTs).select('count', 'createdAt').get(),
-      orgRef.collection('stopRequests').where('createdAt', '>=', sinceTs).select('createdAt', 'status').get(),
+      orgRef.collection('stopRequests').where('createdAt', '>=', sinceTs).select('createdAt', 'status', 'completedReason').get(),
       Promise.all(roles.map((r) => orgRef.collection('users').where('role', '==', r).count().get())),
       orgRef.collection('users').where('role', '==', 'admin').get(),
       orgRef.collection('insights').doc('weekly').get(),
@@ -3227,7 +3227,9 @@ app.get('/super-admin/orgs/:orgId/overview', requireSuperAdmin, async (req: Requ
       if (i < 0 || i >= DAYS) return;
       days[i].requests += 1;
       const st = d.data().status;
-      if (st === 'completed' || st === 'awaiting_confirmation') days[i].completed += 1;
+      if ((st === 'completed' || st === 'awaiting_confirmation') && !isUnconfirmedDriveBy(st, d.data().completedReason)) {
+        days[i].completed += 1;
+      }
     });
     const today = days[DAYS - 1];
 
@@ -3350,7 +3352,7 @@ app.get('/super-admin/orgs/:orgId/report', requireSuperAdmin, async (req: Reques
 
     const [reqSnap, boardSnap, fbSnap] = await Promise.all([
       inRange('stopRequests')
-        .select('createdAt', 'arrivedAt', 'completedAt', 'status', 'cancelledReason', 'stop', 'driverUid', 'driverId', 'studentUid')
+        .select('createdAt', 'arrivedAt', 'completedAt', 'status', 'cancelledReason', 'completedReason', 'stop', 'driverUid', 'driverId', 'studentUid')
         .get(),
       inRange('boardingCounts').select('createdAt', 'count', 'stopName', 'driverUid').get(),
       inRange('feedback').select('createdAt', 'question', 'questionKey', 'rating', 'answer').get(),
@@ -3365,6 +3367,7 @@ app.get('/super-admin/orgs/:orgId/report', requireSuperAdmin, async (req: Reques
         completedAtMs: ms(x.completedAt),
         status: String(x.status ?? ''),
         cancelledReason: x.cancelledReason ?? null,
+        completedReason: x.completedReason ?? null,
         stopName: x.stop?.name ?? 'Unknown stop',
         driverUid: x.driverUid ?? x.driverId ?? null,
         riderUid: x.studentUid ?? null,
@@ -4094,6 +4097,8 @@ app.post('/notifications/stop-request-cancelled', requireAuth, async (req: Reque
         ? 'There are no buses currently online. Your request was cancelled.'
         : reason === 'driver_skipped'
         ? "The driver couldn't reach your stop. Please request again when the next bus comes around."
+        : reason === 'driver_no_show'
+        ? "The bus came by your stop but couldn't find you. Request again once you're at the stop."
         : 'The driver has gone offline. Your request was cancelled.';
       await sendExpoPushNotifications([token], 'Request Cancelled', body, { type: 'request_cancelled', orgId });
     }
@@ -4111,7 +4116,7 @@ app.post('/notifications/stop-request-cancelled', requireAuth, async (req: Reque
  */
 app.post('/notifications/stop-completed', requireAuth, async (req: Request, res: Response) => {
   const orgId: string | undefined = (req as any).claims?.orgId;
-  const { studentUid, stopName } = req.body as { studentUid?: string; stopName?: string };
+  const { studentUid, stopName, needsConfirmation } = req.body as { studentUid?: string; stopName?: string; needsConfirmation?: boolean };
   if (!orgId) return res.status(403).json({ error: 'orgId missing from token' });
   if (!studentUid) return res.status(400).json({ error: 'studentUid required' });
   if (driverNotifyLimit(`${(req as any).uid}:${studentUid}`)) {
@@ -4136,8 +4141,10 @@ app.post('/notifications/stop-completed', requireAuth, async (req: Request, res:
     if (token && completedEnabled) {
       await sendExpoPushNotifications(
         [token],
-        'Bus Has Arrived!',
-        `The bus has completed your pickup at ${stopName ?? 'your stop'}.`,
+        needsConfirmation ? 'Did you get on the bus?' : 'Bus Has Arrived!',
+        needsConfirmation
+          ? `The bus just left ${stopName ?? 'your stop'}. Open Shuttler to confirm you got on.`
+          : `The bus has completed your pickup at ${stopName ?? 'your stop'}.`,
         { type: 'request_completed', orgId },
       );
     }
