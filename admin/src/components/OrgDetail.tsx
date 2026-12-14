@@ -110,11 +110,35 @@ function Overview({ org }: { org: OrgSummary }) {
     }
   }, [org.orgId]);
 
-  // Live status refreshes while the panel is open.
+  // Live status refreshes while the panel is open and the browser tab is in
+  // view. Each refresh re-reads 30 days of stop requests and boardings, so a
+  // panel left open in a background tab shouldn't keep paying for reads
+  // nobody sees. Coming back to the tab refreshes right away.
   useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer === null) timer = setInterval(load, LIVE_REFRESH_MS);
+    };
+    const stop = () => {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        load();
+        start();
+      }
+    };
+
     load();
-    const t = setInterval(load, LIVE_REFRESH_MS);
-    return () => clearInterval(t);
+    if (!document.hidden) start();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [load]);
 
   const regenerate = async () => {
