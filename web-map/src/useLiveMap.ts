@@ -3,7 +3,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { API_URL, POLL_INTERVAL_MS } from './config';
-import type { PublicLiveResponse } from './types';
+import { reuseIfUnchanged } from './reuseIfUnchanged';
+import type { PublicLiveResponse, PublicOrgConfig } from './types';
 
 export type LiveMapState =
   | { status: 'loading' }
@@ -16,12 +17,14 @@ const MAX_BACKOFF_MS = 30_000;
 export function useLiveMap(slug: string): LiveMapState {
   const [state, setState] = useState<LiveMapState>({ status: 'loading' });
   const failures = useRef(0);
+  const lastOrg = useRef<PublicOrgConfig | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | null = null;
     failures.current = 0;
+    lastOrg.current = null;
     setState({ status: 'loading' });
 
     const schedule = (ms: number) => {
@@ -43,7 +46,11 @@ export function useLiveMap(slug: string): LiveMapState {
         const data = (await res.json()) as PublicLiveResponse;
         if (cancelled) return;
         failures.current = 0;
-        setState({ status: 'ready', data, receivedAtMs: Date.now(), reconnecting: false });
+        // Same org config as last poll → same object, so the map keeps its
+        // route lines and stop pins instead of redrawing them (see reuseIfUnchanged).
+        const org = reuseIfUnchanged(lastOrg.current, data.org);
+        lastOrg.current = org;
+        setState({ status: 'ready', data: { ...data, org }, receivedAtMs: Date.now(), reconnecting: false });
         schedule(POLL_INTERVAL_MS);
       } catch (err) {
         if (cancelled || (err as Error)?.name === 'AbortError') return;
