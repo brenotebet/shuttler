@@ -41,6 +41,18 @@ import {
   GRAY_700,
   GRAY_900,
   BORDER_COLOR,
+  DANGER_BG,
+  DANGER_BORDER,
+  SUCCESS_BG,
+  SUCCESS_BG_SUBTLE,
+  SUCCESS_DARK,
+  WARNING_ACCENT,
+  WARNING_BG,
+  WARNING_BG_STRONG,
+  WARNING_BORDER,
+  WARNING_COLOR,
+  WARNING_DARK,
+  WARNING_TEXT,
 } from '../src/constants/theme';
 import { useOrgTheme } from '../src/org/useOrgTheme';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
@@ -1876,7 +1888,7 @@ function StopsTab({ onGoToBilling }: { onGoToBilling: () => void }) {
                 <Icon name="directions-bus" size={20} color={route.color ?? primaryColor} />
                 <View style={{ flex: 1 }}>
                   <Text style={stopsUi.rowTitle} numberOfLines={1}>{route.name}</Text>
-                  <Text style={[stopsUi.rowSub, route.stopIds.length === 0 && { color: '#b45309' }]} numberOfLines={1}>
+                  <Text style={[stopsUi.rowSub, route.stopIds.length === 0 && { color: WARNING_TEXT }]} numberOfLines={1}>
                     {route.stopIds.length === 0
                       ? 'No stops yet'
                       : `${route.stopIds.length} stop${route.stopIds.length === 1 ? '' : 's'}`}
@@ -2123,7 +2135,7 @@ function RouteEditorModal({
             The bus visits these in order, then loops back to the first. Tap a stop on the map or below to add or remove it.
           </Text>
           {routeStops.length === 0 && (
-            <Text style={[styles.hint, { marginTop: 8, color: '#b45309' }]}>No stops on this route yet.</Text>
+            <Text style={[styles.hint, { marginTop: 8, color: WARNING_TEXT }]}>No stops on this route yet.</Text>
           )}
           {routeStops.map((s, i) => (
             <View key={s.id} style={routeUi.orderRow}>
@@ -3047,8 +3059,8 @@ const usersStyles = StyleSheet.create({
   pendingDetail: { fontSize: 14, color: GRAY_700, marginBottom: 2 },
   pendingMeta: { fontSize: 12, color: GRAY_400, marginTop: 6 },
   pendingBtns: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  addedLaterBadge: { backgroundColor: '#fef3c7', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  addedLaterText: { fontSize: 11, fontWeight: '700', color: '#92400e' },
+  addedLaterBadge: { backgroundColor: WARNING_BG_STRONG, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  addedLaterText: { fontSize: 11, fontWeight: '700', color: WARNING_DARK },
   reasonInput: {
     borderWidth: 1,
     borderColor: GRAY_200,
@@ -3125,7 +3137,7 @@ const usersStyles = StyleSheet.create({
     gap: 6,
   },
   ownerBadge: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: WARNING_BG_STRONG,
     borderRadius: borderRadius.sm,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -3133,7 +3145,7 @@ const usersStyles = StyleSheet.create({
   ownerBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#92400e',
+    color: WARNING_DARK,
   },
   youBadge: {
     backgroundColor: '#e0f2fe',
@@ -3737,7 +3749,7 @@ function BillingTab() {
   const isTrialing = org?.subscriptionStatus === 'trialing' || !org?.subscriptionPlan;
   const trialExpired = isTrialExpired(org?.subscriptionStatus, org?.trialEndsAtMs);
   const dataUnlocked = org?.entitlements?.dataApi ?? org?.dataAddonActive ?? false;
-  const statusColor = isActive || (isTrialing && !trialExpired) ? '#2e7d32' : DANGER_COLOR;
+  const statusColor = isActive || (isTrialing && !trialExpired) ? SUCCESS_DARK : DANGER_COLOR;
   const isApproved = org?.approved === true;
 
   const PLANS = [
@@ -3789,7 +3801,7 @@ function BillingTab() {
 
       {!isApproved && (
         <View style={styles.pendingReviewBox}>
-          <Icon name="hourglass-empty" size={22} color="#f59e0b" />
+          <Icon name="hourglass-empty" size={22} color={WARNING_ACCENT} />
           <View style={{ flex: 1 }}>
             <Text style={styles.pendingReviewTitle}>Account pending review</Text>
             <Text style={styles.pendingReviewBody}>
@@ -3857,7 +3869,7 @@ function BillingTab() {
               <Text style={[styles.planPrice, { color: primaryColor }]}>$49/mo</Text>
               <Text style={styles.planDesc}>Trends, charts, driver stats, and CSV export.</Text>
               {dataUnlocked ? (
-                <Text style={[styles.planDesc, { color: '#2e7d32', marginTop: 4 }]}>
+                <Text style={[styles.planDesc, { color: SUCCESS_DARK, marginTop: 4 }]}>
                   ✓ Unlimited export history · Extended data retention
                 </Text>
               ) : (
@@ -3981,10 +3993,10 @@ function BillingTab() {
 // Mirrors the ProfileScreen danger-zone card so the two flows read as one.
 const dangerStyles = StyleSheet.create({
   card: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: DANGER_BG,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#fecaca',
+    borderColor: DANGER_BORDER,
     padding: 16,
     marginTop: 24,
     gap: 10,
@@ -4214,7 +4226,7 @@ function OperationsTab() {
           If you have one route, drivers use it automatically. Admins can always choose any route.
         </Text>
         {!hasRoutes && (
-          <Text style={[opsStyles.infoLine, { color: '#b45309' }]}>
+          <Text style={[opsStyles.infoLine, { color: WARNING_TEXT }]}>
             You don't have any routes yet, so this has no effect until you create one in the Stops tab.
           </Text>
         )}
@@ -4527,7 +4539,7 @@ const styles = StyleSheet.create({
     borderColor: WHITE,
   },
   tabBarBadgeAttention: {
-    backgroundColor: '#d97706',
+    backgroundColor: WARNING_COLOR,
   },
   tabBarLabel: {
     fontSize: 11,
@@ -4541,22 +4553,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    backgroundColor: '#fffbeb',
+    backgroundColor: WARNING_BG,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: '#fcd34d',
+    borderColor: WARNING_BORDER,
     padding: 14,
     marginBottom: spacing.section,
   },
   pendingReviewTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#92400e',
+    color: WARNING_DARK,
     marginBottom: 3,
   },
   pendingReviewBody: {
     fontSize: 13,
-    color: '#78350f',
+    color: WARNING_DARK,
     lineHeight: 18,
   },
   centered: {
@@ -4574,7 +4586,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#e8f5e9',
+    backgroundColor: SUCCESS_BG_SUBTLE,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -4864,7 +4876,7 @@ const styles = StyleSheet.create({
     color: PRIMARY_COLOR,
   },
   currentBadge: {
-    backgroundColor: '#d1fae5',
+    backgroundColor: SUCCESS_BG,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: borderRadius.sm,
@@ -4872,7 +4884,7 @@ const styles = StyleSheet.create({
   currentBadgeText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#065f46',
+    color: SUCCESS_DARK,
   },
   planPrice: {
     fontSize: 14,

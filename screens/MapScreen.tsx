@@ -39,6 +39,15 @@ import {
   GRAY_700,
   GRAY_800,
   GRAY_900,
+  DANGER_BG_STRONG,
+  SUCCESS_BG,
+  SUCCESS_COLOR,
+  WARNING_ACCENT,
+  WARNING_BG_STRONG,
+  WARNING_BORDER,
+  WARNING_COLOR,
+  WARNING_DARK,
+  WARNING_TEXT,
 } from '../src/constants/theme';
 import * as Location from 'expo-location';
 import { StudentTabParamList } from '../tabs/StudentTabs';
@@ -2766,7 +2775,7 @@ const handleConfirmSheetConfirm = async () => {
           opacity={rideActive && request?.stop ? 1 : 0}
           zIndex={10}
         >
-          <MapMarker icon="flag" label={request?.stop?.name ?? ''} color="#22c55e" />
+          <MapMarker icon="flag" label={request?.stop?.name ?? ''} color={SUCCESS_COLOR} />
         </Marker>
         <Polyline
           coordinates={rideLineCoords}
@@ -2934,7 +2943,7 @@ const handleConfirmSheetConfirm = async () => {
       {org?.subscriptionStatus === 'past_due' && (
         // Stacks under the location banner when both show.
         <View style={[styles.pastDueBanner, { top: bannerTop + (locationPermDenied ? 56 : 0) }]}>
-          <Icon name="warning" size={15} color="#7c2d12" />
+          <Icon name="warning" size={15} color={WARNING_DARK} />
           <Text style={styles.pastDueBannerText}>
             Service may be interrupted — contact your administrator.
           </Text>
@@ -3257,8 +3266,8 @@ const handleConfirmSheetConfirm = async () => {
               <View style={styles.busChipRow}>
                 {loc.onBreak ? (
                   <View style={[styles.busChip, styles.busChipBreak]}>
-                    <Icon name="free-breakfast" size={15} color="#b45309" />
-                    <Text style={[styles.busChipText, { color: '#b45309' }]}>
+                    <Icon name="free-breakfast" size={15} color={WARNING_TEXT} />
+                    <Text style={[styles.busChipText, { color: WARNING_TEXT }]}>
                       {loc.breakEndsAtMs && loc.breakEndsAtMs > Date.now()
                         ? `On break · back in ~${Math.max(1, Math.round((loc.breakEndsAtMs - Date.now()) / 60_000))} min`
                         : 'On break · back shortly'}
@@ -3284,7 +3293,7 @@ const handleConfirmSheetConfirm = async () => {
                         <Icon
                           name={loc.occupancy === 'full' ? 'block' : 'event-seat'}
                           size={15}
-                          color={loc.occupancy === 'open' ? PRIMARY_COLOR : loc.occupancy === 'filling' ? '#d97706' : DANGER_COLOR}
+                          color={loc.occupancy === 'open' ? PRIMARY_COLOR : loc.occupancy === 'filling' ? WARNING_COLOR : DANGER_COLOR}
                         />
                         <Text style={[
                           styles.busChipText,
@@ -3750,7 +3759,7 @@ const styles = StyleSheet.create({
   locationText: { fontSize: 16, color: GRAY_800 },
   locationRouteMeta: { fontSize: 12, color: GRAY_400, marginTop: 2 },
   locationTextClosed: { color: GRAY_400 },
-  locationRouteMetaClosed: { fontSize: 12, color: '#b45309', marginTop: 2 },
+  locationRouteMetaClosed: { fontSize: 12, color: WARNING_TEXT, marginTop: 2 },
 
   pastDueBanner: {
     position: 'absolute',
@@ -3759,10 +3768,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#fef3c7',
+    backgroundColor: WARNING_BG_STRONG,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#fcd34d',
+    borderColor: WARNING_BORDER,
     paddingVertical: 8,
     paddingHorizontal: 12,
     zIndex: 201,
@@ -3770,7 +3779,7 @@ const styles = StyleSheet.create({
   },
   pastDueBannerText: {
     fontSize: 13,
-    color: '#7c2d12',
+    color: WARNING_DARK,
     fontWeight: '500',
     flex: 1,
     flexWrap: 'wrap',
@@ -3879,10 +3888,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: borderRadius.xl,
   },
-  cardBadgeActive: { backgroundColor: '#D1FAE5' },
+  cardBadgeActive: { backgroundColor: SUCCESS_BG },
   cardBadgeDone: { backgroundColor: GRAY_200 },
-  cardBadgeExpired: { backgroundColor: '#FEE2E2' },
-  cardBadgeConfirming: { backgroundColor: '#FEF3C7' },
+  cardBadgeExpired: { backgroundColor: DANGER_BG_STRONG },
+  cardBadgeConfirming: { backgroundColor: WARNING_BG_STRONG },
   cardBadgeText: { fontSize: 12, fontWeight: '600', color: GRAY_900 },
   cardTitle: { fontSize: 18, fontWeight: '600', marginBottom: 6 },
   cardSubtitle: { fontSize: 14, color: GRAY_700, marginBottom: 4 },
@@ -4002,7 +4011,7 @@ const styles = StyleSheet.create({
   busCloudStop: { fontSize: 15, color: GRAY_900, fontWeight: '700', marginBottom: 3 },
   busCloudFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   busCloudUpdated: { fontSize: 12, color: GRAY_400, fontWeight: '500' },
-  busCloudOccupancyFilling: { color: '#d97706' },
+  busCloudOccupancyFilling: { color: WARNING_COLOR },
   busCloudOccupancyFull: { color: DANGER_COLOR },
   busTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   busRouteDot: { width: 10, height: 10, borderRadius: 5 },
@@ -4017,9 +4026,9 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY_100,
   },
   busChipText: { fontSize: 13, fontWeight: '700', color: GRAY_700 },
-  busChipBreak: { backgroundColor: '#fef3c7' },
+  busChipBreak: { backgroundColor: WARNING_BG_STRONG },
   busChipOpen: { backgroundColor: PRIMARY_COLOR + '1A' },
-  busChipFilling: { backgroundColor: '#fef3c7' },
+  busChipFilling: { backgroundColor: WARNING_BG_STRONG },
   busChipFull: { backgroundColor: DANGER_COLOR + '1A' },
   busNearRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   parentCtaCard: {
@@ -4111,9 +4120,9 @@ const styles = StyleSheet.create({
   },
   etaBadgeText: { fontSize: 11, fontWeight: '800', color: WHITE },
   onBreakBadge: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: WARNING_BG_STRONG,
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: WARNING_ACCENT,
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -4121,7 +4130,7 @@ const styles = StyleSheet.create({
   onBreakBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#92400e',
+    color: WARNING_DARK,
   },
   lateUpdateBadge: {
     backgroundColor: WHITE,

@@ -31,3 +31,35 @@ export const GRAY_900 = '#111827';
 // Slate-scale border color — already the de facto standard for tab-bar and
 // header dividers across the app; naming it stops it being retyped ad hoc.
 export const BORDER_COLOR = '#E2E8F0';
+
+// Status colors. These name the Tailwind green / amber / red shades that were
+// retyped as hex literals across the app's badges, banners and status text.
+// They mean "success", "warning" and "danger" and never change with the org's
+// brand color (useOrgTheme().primaryColor), so a blue or purple org still
+// shows green for "verified", amber for "filling up" and red for "full".
+//   *_COLOR       icons, dots and text on white
+//   *_BG          light banner background
+//   *_BG_STRONG   badge and chip background (one step darker than *_BG)
+//   *_BORDER      banner and badge outline
+//   *_DARK        text and icons on a tinted background; toast fills
+export const SUCCESS_COLOR = '#16a34a';
+export const SUCCESS_BG = '#dcfce7';
+export const SUCCESS_BG_SUBTLE = '#f0fdf4';
+export const SUCCESS_BORDER = '#bbf7d0';
+export const SUCCESS_DARK = '#166534';
+
+export const WARNING_COLOR = '#d97706';
+// Brighter amber for small fills (dots, rating stars, notification badges).
+export const WARNING_ACCENT = '#f59e0b';
+// Amber text that stays readable on white (hints, "No stops yet").
+export const WARNING_TEXT = '#b45309';
+export const WARNING_BG = '#fffbeb';
+export const WARNING_BG_STRONG = '#fef3c7';
+export const WARNING_BORDER = '#fcd34d';
+export const WARNING_DARK = '#92400e';
+
+// DANGER_COLOR (above) covers icons, buttons and error text on white.
+export const DANGER_BG = '#fef2f2';
+export const DANGER_BG_STRONG = '#fee2e2';
+export const DANGER_BORDER = '#fecaca';
+export const DANGER_DARK = '#991b1b';
