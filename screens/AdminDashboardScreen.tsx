@@ -42,6 +42,8 @@ import {
   WARNING_ACCENT,
   WARNING_BG_STRONG,
   WARNING_DARK,
+  WARNING_BG,
+  WARNING_COLOR,
 } from '../src/constants/theme';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 import { FRESHNESS_WINDOW_SECONDS, STALE_WINDOW_SECONDS } from '../src/constants/stops';
@@ -1117,9 +1119,10 @@ const styles = StyleSheet.create({
   badgeOnline: { backgroundColor: SUCCESS_BG },
   badgeOffline: { backgroundColor: '#f1f5f9' },
   badgeWarn: { backgroundColor: WARNING_BG_STRONG },
-  badgeBreak: { backgroundColor: '#e0f2fe' },
-  dotBreak: { backgroundColor: '#0284c7' },
-  textBreak: { color: '#075985' },
+  // Amber, matching the break chip on the map and the driver screen.
+  badgeBreak: { backgroundColor: WARNING_BG },
+  dotBreak: { backgroundColor: WARNING_COLOR },
+  textBreak: { color: WARNING_DARK },
   chevron: { marginLeft: 6, marginTop: 2 },
   sectionHint: { fontSize: 12, color: GRAY_400, marginTop: -4, marginBottom: 8 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },

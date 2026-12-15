@@ -6,13 +6,15 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAnnouncements, AnnouncementSeverity } from '../src/hooks/useAnnouncements';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
-import { DANGER_BG, DANGER_BORDER, DANGER_DARK, WARNING_BG, WARNING_BORDER, WARNING_DARK } from '../src/constants/theme';
+import { DANGER_BG, DANGER_BORDER, DANGER_DARK, WARNING_BG, WARNING_BORDER, WARNING_DARK, GRAY_50, GRAY_200, GRAY_700 } from '../src/constants/theme';
+import { useOrgTheme } from '../src/org/useOrgTheme';
 
 const DISMISSED_KEY = 'dismissedAnnouncementIds';
 const MAX_REMEMBERED = 50;
 
 const SEVERITY_STYLES: Record<AnnouncementSeverity, { bg: string; border: string; fg: string; icon: string }> = {
-  info: { bg: '#eff6ff', border: '#bfdbfe', fg: '#1d4ed8', icon: 'campaign' },
+  // Info is neutral; its icon takes the org's color (see iconColor below).
+  info: { bg: GRAY_50, border: GRAY_200, fg: GRAY_700, icon: 'campaign' },
   warning: { bg: WARNING_BG, border: WARNING_BORDER, fg: WARNING_DARK, icon: 'warning-amber' },
   alert: { bg: DANGER_BG, border: DANGER_BORDER, fg: DANGER_DARK, icon: 'error-outline' },
 };
@@ -28,6 +30,7 @@ export type AnnouncementBannerProps = {
  */
 export default function AnnouncementBanner({ orgId, style }: AnnouncementBannerProps) {
   const announcements = useAnnouncements(orgId);
+  const { primaryColor } = useOrgTheme();
   const [dismissedIds, setDismissedIds] = useState<string[] | null>(null);
 
   useEffect(() => {
@@ -43,6 +46,7 @@ export default function AnnouncementBanner({ orgId, style }: AnnouncementBannerP
   if (!current) return null;
 
   const colors = SEVERITY_STYLES[current.severity];
+  const iconColor = current.severity === 'info' ? primaryColor : colors.fg;
 
   const dismiss = () => {
     const next = [...dismissedIds, current.id].slice(-MAX_REMEMBERED);
@@ -52,7 +56,7 @@ export default function AnnouncementBanner({ orgId, style }: AnnouncementBannerP
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg, borderColor: colors.border }, style]}>
-      <Icon name={colors.icon} size={22} color={colors.fg} style={styles.icon} />
+      <Icon name={colors.icon} size={22} color={iconColor} style={styles.icon} />
       <View style={styles.textWrapper}>
         <Text style={[styles.title, { color: colors.fg }]}>{current.title}</Text>
         {current.body ? <Text style={[styles.body, { color: colors.fg }]}>{current.body}</Text> : null}

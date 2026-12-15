@@ -281,14 +281,14 @@ function ProfileTab() {
           keyExtractor={(item) => item.value}
           renderItem={({ item }) => (
             <TouchableOpacity
-              style={[styles.tzOption, timezone === item.value && { backgroundColor: '#f0f4ff' }]}
+              style={[styles.tzOption, timezone === item.value && { backgroundColor: `${primaryColor}14` }]}
               onPress={() => { setTimezone(item.value); setShowTzPicker(false); }}
             >
               <View style={{ flex: 1 }}>
                 <Text style={styles.tzOptionLabel}>{item.label}</Text>
                 <Text style={styles.tzOptionValue}>{item.value}</Text>
               </View>
-              {timezone === item.value && <Icon name="check" size={18} color="#4f46e5" />}
+              {timezone === item.value && <Icon name="check" size={18} color={primaryColor} />}
             </TouchableOpacity>
           )}
         />
@@ -780,7 +780,7 @@ function AuthTab() {
       {(['email', 'phone', 'saml'] as AuthMethod[]).map((m) => (
         <TouchableOpacity
           key={m}
-          style={[styles.radioRow, authMethod === m && styles.radioRowActive, authMethod === m && { borderColor: primaryColor }]}
+          style={[styles.radioRow, authMethod === m && styles.radioRowActive, authMethod === m && { borderColor: primaryColor, backgroundColor: `${primaryColor}14` }]}
           onPress={() => setAuthMethod(m)}
         >
           <View style={[styles.radio, authMethod === m && styles.radioSelected, authMethod === m && { borderColor: primaryColor, backgroundColor: primaryColor }]} />
@@ -2345,11 +2345,12 @@ const ROLE_LABELS: Record<string, string> = {
   parent: 'Parent',
 };
 
+// Admin takes the org color (see roleColor); other roles are neutral.
 const ROLE_COLORS: Record<string, string> = {
-  student: '#3b82f6',
-  driver: '#f59e0b',
+  student: GRAY_600,
+  driver: GRAY_600,
   admin: PRIMARY_COLOR,
-  parent: '#10b981',
+  parent: GRAY_600,
 };
 
 function UsersTab() {
@@ -3148,7 +3149,7 @@ const usersStyles = StyleSheet.create({
     color: WARNING_DARK,
   },
   youBadge: {
-    backgroundColor: '#e0f2fe',
+    backgroundColor: GRAY_100,
     borderRadius: borderRadius.sm,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -3156,7 +3157,7 @@ const usersStyles = StyleSheet.create({
   youBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#0369a1',
+    color: GRAY_700,
   },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   headerTitle: { fontSize: 20, fontWeight: '700', color: GRAY_900 },
@@ -4706,7 +4707,6 @@ const styles = StyleSheet.create({
   },
   radioRowActive: {
     borderColor: PRIMARY_COLOR,
-    backgroundColor: '#f0f4ff',
   },
   radio: {
     width: 18,
@@ -4730,7 +4730,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   infoBox: {
-    backgroundColor: '#f0f4ff',
+    backgroundColor: GRAY_50,
+    borderWidth: 1,
+    borderColor: GRAY_200,
     borderRadius: borderRadius.md,
     padding: spacing.item,
     marginTop: spacing.item,
