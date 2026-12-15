@@ -273,12 +273,23 @@ service cloud.firestore {
       );
 
       // Student or parent creates their own request — members only.
+      // createdAt must be the server's clock (the app writes serverTimestamp())
+      // and expiresAtMs, which the app sets from the phone's clock, may be at
+      // most 2 h out: drivers' apps expire a request by these two fields, the
+      // admin dashboard and reports count it by createdAt, and the update
+      // rules below already stop a rider pushing the expiry out later. The
+      // 2 h (vs the 15 min TTL in src/constants/stops.ts) leaves room for a
+      // phone clock that runs fast.
       allow create: if signedIn()
         && isMember(orgId)
         && request.resource.data.studentUid == request.auth.uid
         && request.resource.data.status in ['pending', 'accepted']
         && request.resource.data.orgId == orgId
         && request.resource.data.stopId is string
+        && request.resource.data.createdAt == request.time
+        && (!('expiresAtMs' in request.resource.data)
+            || (request.resource.data.expiresAtMs is number
+                && request.resource.data.expiresAtMs <= request.time.toMillis() + 2 * 60 * 60 * 1000))
         && orgIsActive(orgId);
 
       // Rider transitions are field-scoped like the driver's below, so a rider
