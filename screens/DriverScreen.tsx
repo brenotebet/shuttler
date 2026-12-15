@@ -1498,7 +1498,7 @@ export default function DriverScreen() {
 
         {authRole === 'admin' && orgStops.length === 0 && (
           <InfoBanner
-            variant="purple"
+            variant="neutral"
             icon="add-location-alt"
             title="No stops configured yet. Tap to set up stops →"
             onPress={() => navigation.navigate('AdminOrgSetup')}
@@ -1655,7 +1655,7 @@ export default function DriverScreen() {
             return (
               <View key={stop.id}>
                 <TouchableOpacity
-                  style={[styles.routeRow, isCurrent && styles.routeCurrent, isNext && styles.routeNext]}
+                  style={[styles.routeRow, isCurrent && styles.routeCurrent, isCurrent && { backgroundColor: `${primaryColor}14` }, isNext && styles.routeNext]}
                   onPress={() => setExpandedStopId((prev) => (prev === stop.id ? null : stop.id))}
                   disabled={stopRequests.length === 0}
                   activeOpacity={0.7}
@@ -1936,14 +1936,14 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: '#e0e7ff',
+    borderColor: GRAY_200,
   },
   shiftCardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   shiftChevron: {
     width: 32,
     height: 32,
     borderRadius: borderRadius.lg,
-    backgroundColor: '#f0f4ff',
+    backgroundColor: GRAY_100,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2013,7 +2013,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: GRAY_200,
   },
-  routeCurrent: { backgroundColor: '#e9f5ff' },
+  routeCurrent: { backgroundColor: GRAY_100 }, // tinted with the org color inline
   routeNext: { backgroundColor: SUCCESS_BG_SUBTLE },
   routeName: { fontSize: 14, fontWeight: '600', color: GRAY_900 },
   routeHint: { fontSize: 12, color: GRAY_600, marginTop: 2 },

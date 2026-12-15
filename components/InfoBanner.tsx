@@ -11,12 +11,11 @@ import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 // a stack of banners at the top of a screen — colors below are the values
 // already in use across the app's status banners, kept as-is rather than
 // redesigned so this is a consolidation, not a restyle.
-export type InfoBannerVariant = 'tip' | 'neutral' | 'warning' | 'purple' | 'error';
+export type InfoBannerVariant = 'tip' | 'neutral' | 'warning' | 'error';
 
 const VARIANT_COLORS: Record<Exclude<InfoBannerVariant, 'tip'>, { bg: string; border: string; text: string }> = {
   neutral: { bg: '#f8fafc', border: BORDER_COLOR, text: GRAY_700 },
   warning: { bg: WARNING_BG, border: WARNING_BORDER, text: WARNING_DARK },
-  purple: { bg: '#f5f3ff', border: '#c4b5fd', text: '#7c3aed' },
   error: { bg: DANGER_BG, border: DANGER_BORDER, text: DANGER_DARK },
 };
 
@@ -57,7 +56,7 @@ export default function InfoBanner({
         {loading ? (
           <ActivityIndicator size="small" color={colors.text} />
         ) : (
-          <Icon name={icon} size={16} color={colors.text} />
+          <Icon name={icon} size={16} color={variant === 'neutral' ? primaryColor : colors.text} />
         )}
         <View style={styles.flatTextWrapper}>
           <Text style={[styles.flatTitle, { color: colors.text }]}>{title}</Text>

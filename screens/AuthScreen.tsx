@@ -626,14 +626,14 @@ function EmailPanel({ orgSlug, orgId, initialEmail, adminOnly }: { orgSlug: stri
       <ErrorBanner message={formError} onDismiss={() => setFormError(null)} />
       {adminOnly ? (
         <View style={styles.founderBanner}>
-          <Icon name="admin-panel-settings" size={18} color="#1d4ed8" />
+          <Icon name="admin-panel-settings" size={18} color={primaryColor} />
           <Text style={styles.founderBannerText}>
             Admin sign-in only — parents use phone sign-in
           </Text>
         </View>
       ) : initialEmail ? (
         <View style={styles.founderBanner}>
-          <Icon name="admin-panel-settings" size={18} color="#1d4ed8" />
+          <Icon name="admin-panel-settings" size={18} color={primaryColor} />
           <Text style={styles.founderBannerText}>
             Creating your admin account for <Text style={{ fontWeight: '700' }}>{initialEmail}</Text>
           </Text>
@@ -1164,7 +1164,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.item,
   },
   orgLogoPlaceholder: {
-    backgroundColor: '#f0f4ff',
+    backgroundColor: GRAY_100,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1244,17 +1244,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#eff6ff',
+    backgroundColor: GRAY_50,
     borderRadius: 10,
     padding: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: GRAY_200,
   },
   founderBannerText: {
     flex: 1,
     fontSize: 13,
-    color: '#1e40af',
+    color: GRAY_700,
     lineHeight: 18,
   },
   errorText: {

@@ -17,7 +17,7 @@ import { useAuth } from '../src/auth/AuthProvider';
 import { useAccessibility } from '../src/contexts/AccessibilityContext';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 import type { RootStackParamList } from '../navigation/StackNavigator';
-import { TEXT_SECONDARY, DANGER_COLOR, WHITE, GRAY_100, GRAY_300, GRAY_600, GRAY_900, BORDER_COLOR } from '../src/constants/theme';
+import { WHITE, GRAY_100, GRAY_300, GRAY_600, GRAY_900, BORDER_COLOR } from '../src/constants/theme';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -27,7 +27,6 @@ interface Step {
   icon: string;
   title: string;
   body: string;
-  color: string;
 }
 
 // ─── Step definitions ─────────────────────────────────────────────────────────
@@ -37,43 +36,36 @@ const STUDENT_STEPS: Step[] = [
     icon: 'map',
     title: 'Open the Map',
     body: 'When you log in you land on the Map tab. Your campus stops are shown as pins — zoom in or pan to find the one nearest to you.',
-    color: '#3B82F6',
   },
   {
     icon: 'layers',
     title: 'Pick Your Route',
     body: 'Each route has its own color — its line, its stops and the ring around its buses all match. Tap the "Now watching" pill to pick the routes you ride — one or several — or switch back to All routes any time. A stop on several routes shows a dot for each one.',
-    color: '#0891B2',
   },
   {
     icon: 'place',
     title: 'Tap Your Stop',
     body: 'Tap any stop pin on the map to select it. A callout will appear showing the stop name and a "Request Stop" button.',
-    color: '#8B5CF6',
   },
   {
     icon: 'notifications-active',
     title: 'Request a Pickup',
     body: 'Tap "Request Stop" to let the driver know you need a pickup there. Your request is logged instantly — no need to stay on that screen.',
-    color: '#F59E0B',
   },
   {
     icon: 'directions-bus',
     title: 'Watch for Your Shuttle',
     body: 'The live shuttle position appears on your map in real time. You\'ll receive a push notification the moment the driver arrives at your stop.',
-    color: '#10B981',
   },
   {
     icon: 'check-circle',
     title: 'Board & Go',
     body: 'Board the shuttle when it arrives. The driver will mark you as picked up and your ride will appear in your History once completed.',
-    color: '#6366F1',
   },
   {
     icon: 'history',
     title: 'View Past Rides',
     body: 'Tap Menu → History at any time to see a log of all your completed rides, including stops and timestamps.',
-    color: TEXT_SECONDARY,
   },
 ];
 
@@ -82,43 +74,36 @@ const DRIVER_STEPS: Step[] = [
     icon: 'login',
     title: 'Log In & Start Your Shift',
     body: 'Log in with your org credentials. You\'ll land on the Live Location tab — this is your main workspace while driving.',
-    color: '#3B82F6',
   },
   {
     icon: 'alt-route',
     title: 'Choose Your Route',
     body: 'If your organization has routes, pick the one you\'re driving under Route Progress before going online — your admin may have pre-selected it, and you can switch during your shift. Some organizations assign routes instead: then your route shows a lock, and your admin changes it for you.',
-    color: '#0891B2',
   },
   {
     icon: 'location-on',
     title: 'Start Sharing Location',
     body: 'Tap "Start Sharing" to broadcast your GPS position. Students and admins can now see where the shuttle is in real time. Always start this before your route begins.',
-    color: '#10B981',
   },
   {
     icon: 'list',
     title: 'See Stop Requests',
     body: 'Active stop requests appear as a list below the map. Each card shows the stop name and how many students are waiting. They\'re sorted by your route order.',
-    color: '#F59E0B',
   },
   {
     icon: 'near-me',
     title: 'Drive to the Stop',
     body: 'The app tracks your position continuously. When you get within range of a requested stop it highlights automatically — no manual navigation needed.',
-    color: '#8B5CF6',
   },
   {
     icon: 'where-to-vote',
     title: 'Mark Arrived & Complete',
     body: 'Tap "Arrived" when you reach the stop. After boarding students, tap "Complete" to close out the request. Students receive a notification for each action.',
-    color: DANGER_COLOR,
   },
   {
     icon: 'stop-circle',
     title: 'End Your Shift',
     body: 'When your route is done, tap "Stop Sharing" to turn off location broadcasting. Your completed rides are saved to History automatically.',
-    color: TEXT_SECONDARY,
   },
 ];
 
@@ -127,37 +112,31 @@ const ADMIN_STEPS: Step[] = [
     icon: 'business',
     title: 'Set Up Your Organization',
     body: 'Go to Menu → Org Setup → Stops tab. Add every pickup stop your shuttle serves — give each a clear name and pin it precisely on the map.',
-    color: '#3B82F6',
   },
   {
     icon: 'alt-route',
     title: 'Create Routes',
     body: 'In the Stops tab, group stops into named routes, set their order and give each a color. Riders see each route\'s line, stops and buses in its color and can choose which routes to watch. Once you have routes, drivers must have one to go online — let them pick, or assign routes yourself (Operations → Allow drivers to choose their route).',
-    color: '#8B5CF6',
   },
   {
     icon: 'people',
     title: 'Add Users',
     body: 'Open the Users tab in Org Setup. Invite drivers and students by email. Assign roles — drivers get the Live Location controls, students get the Map view.',
-    color: '#10B981',
   },
   {
     icon: 'credit-card',
     title: 'Manage Your Plan',
     body: 'The Billing tab shows your current plan, vehicle limits, and subscription status. Tap "Manage Billing" to update payment info or upgrade your plan.',
-    color: '#F59E0B',
   },
   {
     icon: 'bar-chart',
     title: 'Track Analytics',
     body: 'The Analytics tab aggregates boarding counts across all stops and drivers. Use it to find peak demand stops, measure driver activity, and spot patterns.',
-    color: '#6366F1',
   },
   {
     icon: 'list-alt',
     title: 'Review Ride Requests',
     body: 'Menu → Requested Rides gives you a real-time admin view of all active and pending stop requests across your organization.',
-    color: DANGER_COLOR,
   },
 ];
 
@@ -167,37 +146,31 @@ const ADMIN_SETUP_STEPS: Step[] = [
     icon: 'celebration',
     title: "You're in!",
     body: "Welcome to Shuttler. Your organization is set up and your admin account is ready. Let's get your shuttle service live in a few quick steps. When you close this, we'll point out each button as you go.",
-    color: '#6366F1',
   },
   {
     icon: 'place',
     title: 'Step 1 — Add Your Stops',
     body: "Tap the Org Setup screen that's already open. Go to the Stops tab and pin each pickup location on the map — give every stop a short, clear name.",
-    color: '#3B82F6',
   },
   {
     icon: 'alt-route',
     title: 'Step 2 — Create a Route',
     body: 'Group your stops into a named route, set their order and pick a color. Riders see each route in its own color and can choose which ones to watch. Drivers need a route to go online: they pick it, or you assign it (Operations tab).',
-    color: '#8B5CF6',
   },
   {
     icon: 'people',
     title: 'Step 3 — Add Your Team',
     body: 'Open the Users tab in Org Setup. Invite your drivers by email and set their role to Driver. Add students the same way, or let them self-register with your org.',
-    color: '#10B981',
   },
   {
     icon: 'directions-bus',
     title: "Step 4 — You're Live!",
     body: "Once stops are set, drivers can open the app, start sharing location, and accept ride requests. Students see the shuttle in real time and tap to request a stop.",
-    color: '#F59E0B',
   },
   {
     icon: 'bar-chart',
     title: 'Track Everything',
     body: 'The Dashboard and Analytics tabs give you a live view of active drivers, boarding counts, and stop demand — all in one place. You can revisit this guide any time from the menu.',
-    color: DANGER_COLOR,
   },
 ];
 
@@ -206,37 +179,31 @@ const PARENT_STEPS: Step[] = [
     icon: 'phone-iphone',
     title: 'Sign In with Your Phone',
     body: 'Open the app and select your school district. Enter your mobile number and we\'ll send a one-time code to verify it — no password needed.',
-    color: '#3B82F6',
   },
   {
     icon: 'map',
     title: 'See the Live Bus Map',
     body: 'Once signed in you\'ll see the map with your child\'s bus stop and the shuttle\'s real-time position. The bus icon moves as the driver reports location.',
-    color: '#10B981',
   },
   {
     icon: 'layers',
     title: 'Pick Your Child\'s Route',
     body: 'Each route has its own color on the map. Tap the "Now watching" pill to show only your child\'s route (or routes) — their stops and buses — or switch back to All routes any time.',
-    color: '#0891B2',
   },
   {
     icon: 'place',
     title: 'Find Your Child\'s Stop',
     body: 'Stop pins are shown on the map. Tap any stop to see its name and how many students are waiting there. Your child\'s regular stop is closest to your address.',
-    color: '#8B5CF6',
   },
   {
     icon: 'notifications-active',
     title: 'Get Notified When Bus Arrives',
     body: 'You\'ll receive a push notification the moment the driver marks the bus as arrived at your child\'s stop — so you know exactly when to send them out.',
-    color: '#F59E0B',
   },
   {
     icon: 'history',
     title: 'View Past Rides',
     body: 'Tap Menu → History to see a log of all completed pickups, including stop names and timestamps. Useful for confirming your child was picked up on time.',
-    color: TEXT_SECONDARY,
   },
 ];
 
@@ -257,14 +224,15 @@ function titleForRole(role: RootStackParamList['HowToUse']['role'], isOnboarding
 // ─── Step card ────────────────────────────────────────────────────────────────
 
 function StepCard({ step, index, total }: { step: Step; index: number; total: number }) {
+  const { primaryColor } = useOrgTheme();
   return (
     <View style={styles.card}>
-      <View style={[styles.iconWrap, { backgroundColor: step.color + '1A' }]}>
-        <Icon name={step.icon} size={36} color={step.color} />
+      <View style={[styles.iconWrap, { backgroundColor: primaryColor + '1A' }]}>
+        <Icon name={step.icon} size={36} color={primaryColor} />
       </View>
 
       <View style={styles.stepBadgeRow}>
-        <View style={[styles.stepBadge, { backgroundColor: step.color }]}>
+        <View style={[styles.stepBadge, { backgroundColor: primaryColor }]}>
           <Text style={styles.stepBadgeText}>
             {index + 1} / {total}
           </Text>
@@ -453,7 +421,6 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: GRAY_900,
   },
   sliderWrapper: {
     flex: 1,
