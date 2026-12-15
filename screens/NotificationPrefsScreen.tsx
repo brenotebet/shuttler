@@ -13,7 +13,7 @@ import { useAuth } from '../src/auth/AuthProvider';
 import { useOrgTheme } from '../src/org/useOrgTheme';
 import { showToast } from '../src/components/Toast';
 import { spacing, borderRadius } from '../src/styles/common';
-import { WHITE, GRAY_100, GRAY_200, GRAY_400, GRAY_500, GRAY_900 } from '../src/constants/theme';
+import { WHITE, GRAY_100, GRAY_200, GRAY_400, GRAY_500, GRAY_900, WARNING_ACCENT, WARNING_BG, WARNING_BORDER, WARNING_DARK } from '../src/constants/theme';
 
 type NotifPrefs = {
   busArriving: boolean;
@@ -145,7 +145,7 @@ export default function NotificationPrefsScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           {permStatus === 'denied' && (
             <View style={styles.permBanner}>
-              <Icon name="notifications-off" size={22} color="#92400e" style={{ flexShrink: 0 }} />
+              <Icon name="notifications-off" size={22} color={WARNING_DARK} style={{ flexShrink: 0 }} />
               <View style={styles.permBannerText}>
                 <Text style={styles.permBannerTitle}>Notifications are disabled</Text>
                 <Text style={styles.permBannerBody}>
@@ -266,18 +266,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#fffbeb',
+    backgroundColor: WARNING_BG,
     borderWidth: 1,
-    borderColor: '#fcd34d',
+    borderColor: WARNING_BORDER,
     borderRadius: borderRadius.lg,
     padding: 14,
     marginBottom: 20,
   },
   permBannerText: { flex: 1 },
-  permBannerTitle: { fontSize: 13, fontWeight: '700', color: '#92400e', marginBottom: 3 },
-  permBannerBody: { fontSize: 12, color: '#78350f', lineHeight: 17 },
+  permBannerTitle: { fontSize: 13, fontWeight: '700', color: WARNING_DARK, marginBottom: 3 },
+  permBannerBody: { fontSize: 12, color: WARNING_DARK, lineHeight: 17 },
   permBannerBtn: {
-    backgroundColor: '#f59e0b',
+    backgroundColor: WARNING_ACCENT,
     borderRadius: borderRadius.sm,
     paddingHorizontal: 10,
     paddingVertical: 7,

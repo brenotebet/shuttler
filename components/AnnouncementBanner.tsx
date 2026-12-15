@@ -6,14 +6,15 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAnnouncements, AnnouncementSeverity } from '../src/hooks/useAnnouncements';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
+import { DANGER_BG, DANGER_BORDER, DANGER_DARK, WARNING_BG, WARNING_BORDER, WARNING_DARK } from '../src/constants/theme';
 
 const DISMISSED_KEY = 'dismissedAnnouncementIds';
 const MAX_REMEMBERED = 50;
 
 const SEVERITY_STYLES: Record<AnnouncementSeverity, { bg: string; border: string; fg: string; icon: string }> = {
   info: { bg: '#eff6ff', border: '#bfdbfe', fg: '#1d4ed8', icon: 'campaign' },
-  warning: { bg: '#fffbeb', border: '#fcd34d', fg: '#92400e', icon: 'warning-amber' },
-  alert: { bg: '#fef2f2', border: '#fecaca', fg: '#b91c1c', icon: 'error-outline' },
+  warning: { bg: WARNING_BG, border: WARNING_BORDER, fg: WARNING_DARK, icon: 'warning-amber' },
+  alert: { bg: DANGER_BG, border: DANGER_BORDER, fg: DANGER_DARK, icon: 'error-outline' },
 };
 
 export type AnnouncementBannerProps = {

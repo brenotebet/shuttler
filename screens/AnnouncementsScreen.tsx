@@ -35,6 +35,7 @@ import {
   GRAY_600,
   GRAY_800,
   GRAY_900,
+  WARNING_COLOR,
 } from '../src/constants/theme';
 
 interface ActiveAlert {
@@ -49,7 +50,7 @@ interface ActiveAlert {
 
 const SEVERITY_OPTIONS: { value: AnnouncementSeverity; label: string; icon: string; color: string }[] = [
   { value: 'info', label: 'Notice', icon: 'campaign', color: '#2563eb' },
-  { value: 'warning', label: 'Delay', icon: 'warning-amber', color: '#d97706' },
+  { value: 'warning', label: 'Delay', icon: 'warning-amber', color: WARNING_COLOR },
   { value: 'alert', label: 'Urgent', icon: 'error-outline', color: DANGER_COLOR },
 ];
 

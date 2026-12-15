@@ -3,7 +3,7 @@ import { Animated, StyleSheet, View } from 'react-native'
 import { Text } from '../../components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { WHITE, BLACK } from '../constants/theme';
+import { WHITE, BLACK, DANGER_DARK, SUCCESS_DARK } from '../constants/theme';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -118,10 +118,10 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   pillSuccess: {
-    backgroundColor: '#166534',
+    backgroundColor: SUCCESS_DARK,
   },
   pillError: {
-    backgroundColor: '#991b1b',
+    backgroundColor: DANGER_DARK,
   },
   pillText: {
     flex: 1,

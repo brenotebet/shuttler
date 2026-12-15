@@ -26,6 +26,10 @@ import {
   GRAY_600,
   GRAY_700,
   GRAY_900,
+  DANGER_BG_STRONG,
+  SUCCESS_BG,
+  WARNING_ACCENT,
+  WARNING_TEXT,
 } from '../src/constants/theme';
 import {
   busiestHours,
@@ -281,7 +285,7 @@ function InsightsSection({ onGoToAnalytics }: { onGoToAnalytics: () => void }) {
                     key={star}
                     name={star <= Math.round(satisfaction.avgRating ?? 0) ? 'star' : 'star-border'}
                     size={16}
-                    color="#f59e0b"
+                    color={WARNING_ACCENT}
                   />
                 ))}
               </View>
@@ -464,7 +468,7 @@ function TrendBadge({ pct, invert = false }: { pct: number | null; invert?: bool
   // For metrics where lower is better (e.g. wait time), invert the coloring.
   const good = invert ? !up : up;
   return (
-    <View style={[a.trendBadge, { backgroundColor: good ? '#dcfce7' : '#fee2e2' }]}>
+    <View style={[a.trendBadge, { backgroundColor: good ? SUCCESS_BG : DANGER_BG_STRONG }]}>
       <Icon name={up ? 'arrow-upward' : 'arrow-downward'} size={11} color={good ? PRIMARY_COLOR : DANGER_COLOR} />
       <Text style={[a.trendText, { color: good ? PRIMARY_COLOR : DANGER_COLOR }]}>
         {Math.abs(pct)}% vs prev. period
@@ -987,7 +991,7 @@ function AnalyticsSection() {
                       key={star}
                       name={star <= Math.round(feedback.avgRating ?? 0) ? 'star' : 'star-border'}
                       size={16}
-                      color="#f59e0b"
+                      color={WARNING_ACCENT}
                     />
                   ))}
                 </View>
@@ -1152,8 +1156,8 @@ const s = StyleSheet.create({
   statLabel: { fontSize: 11, color: GRAY_500, marginTop: 2 },
   narrative: { fontSize: 14, color: GRAY_700, lineHeight: 21 },
   emptyText: { fontSize: 14, color: GRAY_400, fontStyle: 'italic', textAlign: 'center' },
-  staleText: { fontSize: 12, color: '#b45309', marginBottom: 8 },
-  loadErrorText: { fontSize: 14, color: '#b91c1c', textAlign: 'center', marginBottom: 12 },
+  staleText: { fontSize: 12, color: WARNING_TEXT, marginBottom: 8 },
+  loadErrorText: { fontSize: 14, color: DANGER_COLOR, textAlign: 'center', marginBottom: 12 },
   emptySubtext: { fontSize: 12, color: GRAY_400, textAlign: 'center' },
   generateBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,

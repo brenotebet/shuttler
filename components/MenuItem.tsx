@@ -4,7 +4,7 @@ import React from 'react';
 import { TouchableOpacity, View, StyleSheet } from 'react-native'
 import { Text } from './Text';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { CARD_BACKGROUND, TEXT_PRIMARY, TEXT_SECONDARY, DANGER_COLOR } from '../src/constants/theme';
+import { CARD_BACKGROUND, TEXT_PRIMARY, TEXT_SECONDARY, DANGER_COLOR, WARNING_ACCENT } from '../src/constants/theme';
 import { useOrgTheme } from '../src/org/useOrgTheme';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#f59e0b',
+    backgroundColor: WARNING_ACCENT,
     borderWidth: 2,
     borderColor: CARD_BACKGROUND,
   },
