@@ -67,6 +67,7 @@ import {
   samlReplayExpiryMs,
   samlReplayKey,
   samlSubscriptionRejection,
+  sessionOrgRole,
   type ParentApplication,
   socialSignInRejection,
   ssoActivationRejection,
@@ -3800,18 +3801,35 @@ async function sendExpoPushNotifications(
 
 /** Resolve the caller's role within their org. Rider-directed notification
  *  endpoints are driver/admin-only — without this check any org member could
- *  push fake "Bus Arriving" alerts to any other member. */
-async function getOrgRole(orgId: string, uid: string): Promise<string | null> {
-  const snap = await admin.firestore()
-    .collection('orgs').doc(orgId).collection('users').doc(uid).get();
-  // A member still waiting for (or refused) approval has no role yet —
-  // same as firestore.rules' isMember().
-  if (!snap.exists || memberApprovalStatus(snap.data()) !== 'approved') return null;
-  return (snap.data() as any)?.role ?? null;
+ *  push fake "Bus Arriving" alerts to any other member.
+ *
+ *  Same rules as firestore.rules' myRole() (see sessionOrgRole): a member
+ *  still waiting for (or refused) approval has no role yet, a SAML org only
+ *  accepts SSO sessions, and an unverified password session has no role once
+ *  REQUIRE_VERIFIED_EMAIL is on. */
+async function getOrgRole(
+  orgId: string,
+  uid: string,
+  claims: admin.auth.DecodedIdToken | undefined,
+): Promise<string | null> {
+  const orgRef = admin.firestore().collection('orgs').doc(orgId);
+  const [memberSnap, orgSnap] = await Promise.all([orgRef.collection('users').doc(uid).get(), orgRef.get()]);
+  return sessionOrgRole({
+    member: memberSnap.exists ? memberSnap.data() : null,
+    authMethod: orgSnap.data()?.authMethod,
+    provider: claims?.firebase?.sign_in_provider,
+    emailVerified: claims?.email_verified,
+    requireVerifiedEmail: REQUIRE_VERIFIED_EMAIL,
+  });
 }
 
-async function requireDriverCaller(orgId: string, uid: string, res: Response): Promise<boolean> {
-  const role = await getOrgRole(orgId, uid);
+async function requireDriverCaller(
+  orgId: string,
+  uid: string,
+  claims: admin.auth.DecodedIdToken | undefined,
+  res: Response,
+): Promise<boolean> {
+  const role = await getOrgRole(orgId, uid, claims);
   if (role !== 'driver' && role !== 'admin') {
     res.status(403).json({ error: 'Only drivers can send rider notifications' });
     return false;
@@ -3853,7 +3871,7 @@ app.post('/driver/claim-vehicle-slot', requireAuth, async (req: Request, res: Re
   const orgId: string | undefined = (req as any).claims?.orgId;
   if (!orgId) return res.status(403).json({ error: 'No org associated with this account' });
 
-  const role = await getOrgRole(orgId, uid);
+  const role = await getOrgRole(orgId, uid, (req as any).claims);
   if (role !== 'driver' && role !== 'admin') {
     return res.status(403).json({ error: 'Only drivers can go online' });
   }
@@ -3922,7 +3940,7 @@ app.post('/notifications/stop-request-created', requireAuth, async (req: Request
   try {
     // This pushes every driver in the org, so only a current member who
     // actually has a pending request may trigger it.
-    if (!(await getOrgRole(orgId, uid))) {
+    if (!(await getOrgRole(orgId, uid, (req as any).claims))) {
       return res.status(403).json({ error: 'Not a member of this org' });
     }
     const pending = await admin.firestore()
@@ -3978,7 +3996,7 @@ app.post('/notifications/stop-arrived', requireAuth, async (req: Request, res: R
   if (driverNotifyLimit(`${(req as any).uid}:${studentUid}`)) {
     return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   }
-  if (!(await requireDriverCaller(orgId, (req as any).uid, res))) return;
+  if (!(await requireDriverCaller(orgId, (req as any).uid, (req as any).claims, res))) return;
   if (!(await hasStopRequestInStatus(orgId, studentUid, ['pending', 'accepted']))) {
     return res.status(403).json({ error: 'No active stop request for this student' });
   }
@@ -4029,7 +4047,7 @@ app.post('/notifications/bus-approaching', requireAuth, async (req: Request, res
   if (driverNotifyLimit(`${(req as any).uid}:${studentUid}`)) {
     return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   }
-  if (!(await requireDriverCaller(orgId, (req as any).uid, res))) return;
+  if (!(await requireDriverCaller(orgId, (req as any).uid, (req as any).claims, res))) return;
   if (!(await hasStopRequestInStatus(orgId, studentUid, ['pending', 'accepted']))) {
     return res.status(403).json({ error: 'No active stop request for this student' });
   }
@@ -4079,7 +4097,7 @@ app.post('/notifications/stop-request-cancelled', requireAuth, async (req: Reque
   if (driverNotifyLimit(`${(req as any).uid}:${studentUid}`)) {
     return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   }
-  if (!(await requireDriverCaller(orgId, (req as any).uid, res))) return;
+  if (!(await requireDriverCaller(orgId, (req as any).uid, (req as any).claims, res))) return;
   if (!(await hasStopRequestInStatus(orgId, studentUid, ['cancelled']))) {
     return res.status(403).json({ error: 'No matching cancelled stop request for this student' });
   }
@@ -4122,7 +4140,7 @@ app.post('/notifications/stop-completed', requireAuth, async (req: Request, res:
   if (driverNotifyLimit(`${(req as any).uid}:${studentUid}`)) {
     return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   }
-  if (!(await requireDriverCaller(orgId, (req as any).uid, res))) return;
+  if (!(await requireDriverCaller(orgId, (req as any).uid, (req as any).claims, res))) return;
   // 'awaiting_confirmation' covers the driver-boarding-save flow, which marks
   // a rider-held request awaiting-confirmation (not completed) before this
   // notification fires — see DriverScreen.tsx's boarding-count save handler.
@@ -4195,11 +4213,13 @@ app.post('/announcements', requireAuth, async (req: Request, res: Response) => {
   const hasDuration = Number.isFinite(duration) && duration >= 5 && duration <= 1440;
 
   try {
-    // Verify membership and resolve role from Firestore (not from client)
-    const memberDoc = await admin.firestore()
-      .collection('orgs').doc(orgId).collection('users').doc(uid).get();
-    const memberRole = memberDoc.data()?.role;
-    if (!memberDoc.exists || (memberRole !== 'admin' && memberRole !== 'driver')) {
+    // Verify membership and resolve role from Firestore (not from client).
+    // memberDoc is only read for the author's name.
+    const [memberDoc, memberRole] = await Promise.all([
+      admin.firestore().collection('orgs').doc(orgId).collection('users').doc(uid).get(),
+      getOrgRole(orgId, uid, (req as any).claims),
+    ]);
+    if (memberRole !== 'admin' && memberRole !== 'driver') {
       return res.status(403).json({ error: 'Driver or admin access required' });
     }
 
@@ -4256,10 +4276,8 @@ app.post('/announcements/:id/deactivate', requireAuth, async (req: Request, res:
   if (!orgId) return res.status(403).json({ error: 'No org associated with this account' });
 
   try {
-    const memberDoc = await admin.firestore()
-      .collection('orgs').doc(orgId).collection('users').doc(uid).get();
-    const memberRole = memberDoc.data()?.role;
-    if (!memberDoc.exists || (memberRole !== 'admin' && memberRole !== 'driver')) {
+    const memberRole = await getOrgRole(orgId, uid, (req as any).claims);
+    if (memberRole !== 'admin' && memberRole !== 'driver') {
       return res.status(403).json({ error: 'Driver or admin access required' });
     }
 
@@ -4577,7 +4595,7 @@ app.get('/export/csv', requireAuth, async (req: Request, res: Response) => {
   since.setDate(since.getDate() - days);
 
   // Admins only — the export covers every rider's trips in the org.
-  if ((await getOrgRole(orgId, uid)) !== 'admin') {
+  if ((await getOrgRole(orgId, uid, (req as any).claims)) !== 'admin') {
     return res.status(403).json({ error: 'Admin access required' });
   }
 
@@ -4671,8 +4689,7 @@ app.get('/analytics/feedback-summary', requireAuth, async (req: Request, res: Re
   try {
     const db = admin.firestore();
 
-    const memberDoc = await db.collection('orgs').doc(orgId).collection('users').doc(uid).get();
-    if (!memberDoc.exists || memberDoc.data()?.role !== 'admin') {
+    if ((await getOrgRole(orgId, uid, (req as any).claims)) !== 'admin') {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
@@ -4760,16 +4777,10 @@ app.post('/ai/admin-chat', requireAuth, async (req: Request, res: Response) => {
     }
 
     // Verify membership and resolve role from Firestore (not from client)
-    const memberDoc = await admin.firestore()
-      .collection('orgs').doc(orgId)
-      .collection('users').doc(uid)
-      .get();
-
-    if (!memberDoc.exists) {
+    const memberRole = await getOrgRole(orgId, uid, (req as any).claims);
+    if (!memberRole) {
       return res.status(403).json({ error: 'Not a member of this org' });
     }
-
-    const memberRole: string = memberDoc.data()?.role ?? 'student';
 
     // Per-user daily cap by role
     const { allowed, count, cap } = await checkAndIncrementAiUsage(uid, memberRole);
@@ -4837,9 +4848,7 @@ app.post('/ai/generate-insights', requireAuth, async (req: Request, res: Respons
   }
   const uid = (req as any).uid as string;
   try {
-    const memberDoc = await admin.firestore()
-      .collection('orgs').doc(orgId).collection('users').doc(uid).get();
-    if (!memberDoc.exists || memberDoc.data()?.role !== 'admin') {
+    if ((await getOrgRole(orgId, uid, (req as any).claims)) !== 'admin') {
       return res.status(403).json({ error: 'Admin access required' });
     }
     const generated = await generateOrgInsight(orgId, period as 'weekly' | 'monthly');

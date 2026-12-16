@@ -21,6 +21,7 @@ import {
   samlReplayExpiryMs,
   samlReplayKey,
   samlSubscriptionRejection,
+  sessionOrgRole,
   socialSignInRejection,
   SSO_TEST_MAX_AGE_MS,
   ssoActivationRejection,
@@ -294,6 +295,55 @@ describe('unverifiedEmailRejection', () => {
   it('leaves Google, Apple, phone and SSO sessions alone', () => {
     for (const provider of ['google.com', 'apple.com', 'phone', 'custom']) {
       expect(unverifiedEmailRejection(provider, false)).toBeNull();
+    }
+  });
+});
+
+describe('sessionOrgRole', () => {
+  const base = {
+    member: { role: 'admin' } as { role?: unknown; approvalStatus?: unknown } | null,
+    authMethod: 'email' as string | null,
+    provider: 'password' as string | null,
+    emailVerified: true as unknown,
+    requireVerifiedEmail: false,
+  };
+
+  it("returns an approved member's role", () => {
+    expect(sessionOrgRole(base)).toBe('admin');
+    expect(sessionOrgRole({ ...base, member: { role: 'driver', approvalStatus: 'approved' } })).toBe('driver');
+  });
+
+  it('treats a member from before approvals as approved', () => {
+    expect(sessionOrgRole({ ...base, member: { role: 'student' } })).toBe('student');
+  });
+
+  it('gives no role without a member doc, or to a pending or declined member', () => {
+    expect(sessionOrgRole({ ...base, member: null })).toBeNull();
+    expect(sessionOrgRole({ ...base, member: { role: 'parent', approvalStatus: 'pending' } })).toBeNull();
+    expect(sessionOrgRole({ ...base, member: { role: 'parent', approvalStatus: 'declined' } })).toBeNull();
+  });
+
+  it('gives no role when the member doc has none', () => {
+    expect(sessionOrgRole({ ...base, member: {} })).toBeNull();
+    expect(sessionOrgRole({ ...base, member: { role: '' } })).toBeNull();
+  });
+
+  it('only accepts SSO sessions in a SAML org, admins included', () => {
+    for (const provider of ['password', 'google.com', 'apple.com', 'phone']) {
+      expect(sessionOrgRole({ ...base, authMethod: 'saml', provider })).toBeNull();
+    }
+    expect(sessionOrgRole({ ...base, authMethod: 'saml', provider: 'custom' })).toBe('admin');
+  });
+
+  it('ignores email verification until requireVerifiedEmail is on', () => {
+    expect(sessionOrgRole({ ...base, emailVerified: false })).toBe('admin');
+    expect(sessionOrgRole({ ...base, emailVerified: false, requireVerifiedEmail: true })).toBeNull();
+    expect(sessionOrgRole({ ...base, emailVerified: true, requireVerifiedEmail: true })).toBe('admin');
+  });
+
+  it('never asks Google, Apple, phone or SSO sessions to verify an email', () => {
+    for (const provider of ['google.com', 'apple.com', 'phone', 'custom']) {
+      expect(sessionOrgRole({ ...base, provider, emailVerified: false, requireVerifiedEmail: true })).toBe('admin');
     }
   });
 });
