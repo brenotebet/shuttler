@@ -257,6 +257,31 @@ export function unverifiedEmailRejection(
 }
 
 /**
+ * The role a session may act with in an org, or null when it may not act
+ * there at all. Mirrors myRole() in firestore.rules, for backend routes that
+ * take the org from the token's orgId claim (exports, AI, announcements,
+ * rider notifications, vehicle slots): the member must be approved, a SAML
+ * org accepts only SSO sessions (orgSessionRejection), and — once
+ * requireVerifiedEmail is on — a password session must have verified its
+ * address (unverifiedEmailRejection). Without the session checks, a pre-SSO
+ * password login that was never moved onto SSO could still export the org's
+ * trips or push to every rider after the org switched to SAML.
+ */
+export function sessionOrgRole(input: {
+  member: { role?: unknown; approvalStatus?: unknown } | null | undefined;
+  authMethod: string | null | undefined;
+  provider: string | null | undefined;
+  emailVerified: unknown;
+  requireVerifiedEmail: boolean;
+}): string | null {
+  const { member, authMethod, provider, emailVerified, requireVerifiedEmail } = input;
+  if (!member || memberApprovalStatus(member) !== 'approved') return null;
+  if (orgSessionRejection(authMethod, provider)) return null;
+  if (requireVerifiedEmail && unverifiedEmailRejection(provider, emailVerified)) return null;
+  return typeof member.role === 'string' && member.role.length > 0 ? member.role : null;
+}
+
+/**
  * Which pre-SSO account an SSO member should be restored onto when the org
  * leaves SAML: the first uid in `linkedFrom` that still has a Firebase login,
  * preferring one whose login email matches the member's. Null when none can
