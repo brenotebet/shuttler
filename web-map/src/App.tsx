@@ -20,7 +20,7 @@ function OrgLiveMap({ slug }: { slug: string }) {
     if (state.status === 'ready') document.title = `${state.data.org.name} live shuttle map · Shuttler`;
   }, [state]);
 
-  if (state.status === 'loading') return <Centered><div className="spinner" aria-label="Loading" /></Centered>;
+  if (state.status === 'loading') return <Centered><div className="spinner" role="status" aria-label="Loading" /></Centered>;
   if (state.status === 'not_found') {
     return (
       <Centered>
@@ -77,11 +77,15 @@ function ReadyMap({ data, receivedAtMs, reconnecting }: { data: PublicLiveRespon
         ) : (
           <div className="map-missing">Map unavailable: no Google Maps key is set.</div>
         )}
-        {reconnecting && <div className="pill pill-warn">Reconnecting…</div>}
+        {/* Kept mounted so screen readers announce "Reconnecting…" when it appears. */}
+        <div role="status">{reconnecting && <div className="pill pill-warn">Reconnecting…</div>}</div>
       </main>
 
-      <section className="sheet" aria-live="polite">
-        <p className="sheet-title">
+      {/* Only the shuttle count is a live region. The bus list's "updated 12s ago"
+          text changes every 5 s, so announcing it would talk over screen reader
+          users nonstop; they can read the list when they move to it. */}
+      <section className="sheet">
+        <p className="sheet-title" role="status">
           {buses.length === 0
             ? 'No shuttles running right now'
             : `${running} shuttle${running === 1 ? '' : 's'} running`}
