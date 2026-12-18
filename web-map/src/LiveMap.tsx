@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { APIProvider, Map, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
+  continuousRotation,
   nextHeading,
   polledGlideDurationMs,
   shouldJumpToPosition,
@@ -161,6 +162,8 @@ type BusAnim = {
   startMs: number;
   durationMs: number;
   heading: number | null;
+  /** Arrow rotation as drawn, unwrapped so the CSS turn takes the short way (see continuousRotation). */
+  rotation: number | null;
   lastUpdateMs: number;
 };
 
@@ -216,11 +219,12 @@ function BusMarkers({ org, buses, orgColor, clockOffsetMs }: Props) {
           content: body,
           zIndex: 100,
         });
-        anim = { marker, body, arrow, from: to, to, startMs: nowMs, durationMs: 0, heading: null, lastUpdateMs: bus.updatedAtMs };
+        anim = { marker, body, arrow, from: to, to, startMs: nowMs, durationMs: 0, heading: null, rotation: null, lastUpdateMs: bus.updatedAtMs };
         anims.current.set(bus.id, anim);
       } else if (bus.updatedAtMs !== anim.lastUpdateMs) {
         const from = currentPosition(anim, nowMs);
         anim.heading = nextHeading(anim.heading, anim.to, to);
+        if (anim.heading !== null) anim.rotation = continuousRotation(anim.rotation, anim.heading);
         const jump = shouldJumpToPosition(anim.lastUpdateMs, bus.updatedAtMs, anim.to, to);
         anim.from = jump ? to : from;
         anim.to = to;
@@ -235,7 +239,7 @@ function BusMarkers({ org, buses, orgColor, clockOffsetMs }: Props) {
       anim.body.classList.toggle('is-stale', ageSeconds > STALE_AFTER_SECONDS);
       anim.body.classList.toggle('is-break', bus.onBreak);
       anim.arrow.style.display = anim.heading === null ? 'none' : '';
-      anim.arrow.style.transform = `rotate(${anim.heading ?? 0}deg)`;
+      anim.arrow.style.transform = `rotate(${anim.rotation ?? 0}deg)`;
       anim.marker.title = route ? `${route.name} shuttle` : 'Shuttle';
     }
 
