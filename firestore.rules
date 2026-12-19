@@ -308,11 +308,18 @@ service cloud.firestore {
         )
         ||
         (
-          // Student denies pickup ("No, not yet") — reverts to pending.
+          // Student denies pickup ("No, not yet") — reverts to pending. The
+          // app also clears the arrival/approach stamps so the next bus sends
+          // its heads-up and arrival alerts again; a rider may only clear
+          // them, never set them (they feed wait-time analytics).
           resource.data.studentUid == request.auth.uid
           && resource.data.status == 'awaiting_confirmation'
           && request.resource.data.status == 'pending'
-          && riderChangesOnly(['status', 'confirmationExpiresAtMs'])
+          && riderChangesOnly(['status', 'confirmationExpiresAtMs', 'arrivedAt', 'approachingAt'])
+          && (request.resource.data.get('arrivedAt', null) == null
+              || request.resource.data.get('arrivedAt', null) == resource.data.get('arrivedAt', null))
+          && (request.resource.data.get('approachingAt', null) == null
+              || request.resource.data.get('approachingAt', null) == resource.data.get('approachingAt', null))
         )
         ||
         (
