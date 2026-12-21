@@ -16,24 +16,26 @@ import { SHUTTLER_API_URL } from '../config';
 import {
   PRIMARY_COLOR,
   WHITE,
-  BLACK,
+  GRAY_50,
   GRAY_200,
   GRAY_300,
   GRAY_400,
   GRAY_500,
+  GRAY_700,
   GRAY_900,
   DANGER_COLOR,
 } from '../src/constants/theme';
-import { borderRadius, cardShadow, spacing } from '../src/styles/common';
+import { borderRadius, spacing } from '../src/styles/common';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'OrgSelector' | 'CreateOrg'>;
 
-const AUTH_METHOD_LABEL: Record<string, string> = {
-  saml: 'SSO',
-  email: 'Email',
-  'email+google': 'Email',
-};
+/** How riders sign in to an org, in the words the sign-in screen uses. */
+function signInLabel(authMethod: string): string {
+  if (authMethod === 'saml') return 'Sign in with school account';
+  if (authMethod === 'phone') return 'Sign in with phone number';
+  return 'Sign in with email, Google, or Apple';
+}
 
 function OrgLogo({ uri, primaryColor }: { uri: string; primaryColor?: string }) {
   const [loading, setLoading] = useState(true);
@@ -147,264 +149,304 @@ export default function OrgSelectorScreen() {
     }
   }, [code, handleSelect]);
 
-  return (
-    <ScreenContainer>
-      <View style={styles.hero}>
-        <View style={styles.brandCircle}>
-          <Icon name="directions-bus" size={30} color={WHITE} />
+  const header = (
+    <View>
+      <View style={styles.brandRow}>
+        <View style={styles.brandMark}>
+          <Icon name="directions-bus" size={16} color={WHITE} />
         </View>
-        <Text style={styles.title}>Shuttler</Text>
-        <Text style={styles.subtitle}>Choose your school or venue</Text>
+        <Text style={styles.brandName}>Shuttler</Text>
       </View>
+
+      <Text style={styles.title} accessibilityRole="header">Find your school or shuttle</Text>
+      <Text style={styles.subtitle}>Pick your organization to see live buses and request stops.</Text>
 
       <View style={styles.searchRow}>
         <Icon name="search" size={20} color={GRAY_400} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search organizations…"
+          placeholder="Search by name"
           placeholderTextColor={GRAY_400}
           value={query}
           onChangeText={handleSearch}
           autoCorrect={false}
           autoCapitalize="none"
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search organizations"
         />
       </View>
 
-      {showCodeEntry ? (
-        <View style={styles.codeBox}>
-          <Text style={styles.codeLabel}>Enter the code your organization gave you</Text>
-          <View style={styles.codeRow}>
-            <TextInput
-              style={styles.codeInput}
-              placeholder="e.g. K7Q4MX"
-              placeholderTextColor={GRAY_400}
-              value={code}
-              onChangeText={(t) => { setCode(t.toUpperCase()); setCodeError(null); }}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              autoFocus
-              maxLength={8}
-              returnKeyType="go"
-              onSubmitEditing={handleFindCode}
-              accessibilityLabel="Organization code"
-            />
+      {!isLoading && !error && filtered.length > 0 && (
+        <Text style={styles.sectionLabel}>Organizations</Text>
+      )}
+    </View>
+  );
+
+  const footer = isLoading || error ? null : (
+    <View>
+      <Text style={styles.sectionLabel}>Don't see yours?</Text>
+      <View style={styles.group}>
+        {showCodeEntry ? (
+          <View style={styles.codeBox}>
+            <Text style={styles.codeLabel}>Enter the code your organization gave you</Text>
+            <View style={styles.codeRow}>
+              <TextInput
+                style={styles.codeInput}
+                placeholder="K7Q4MX"
+                placeholderTextColor={GRAY_400}
+                value={code}
+                onChangeText={(t) => { setCode(t.toUpperCase()); setCodeError(null); }}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoFocus
+                maxLength={8}
+                returnKeyType="go"
+                onSubmitEditing={handleFindCode}
+                accessibilityLabel="Organization code"
+              />
+              <TouchableOpacity
+                style={[styles.codeBtn, isFindingCode && { opacity: 0.6 }]}
+                onPress={handleFindCode}
+                disabled={isFindingCode}
+                accessibilityRole="button"
+              >
+                {isFindingCode
+                  ? <ActivityIndicator size="small" color={WHITE} />
+                  : <Text style={styles.codeBtnText}>Find</Text>}
+              </TouchableOpacity>
+            </View>
+            {codeError ? <Text style={styles.codeError}>{codeError}</Text> : null}
             <TouchableOpacity
-              style={[styles.codeBtn, isFindingCode && { opacity: 0.6 }]}
-              onPress={handleFindCode}
-              disabled={isFindingCode}
+              onPress={() => { setShowCodeEntry(false); setCode(''); setCodeError(null); }}
               accessibilityRole="button"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              {isFindingCode
-                ? <ActivityIndicator size="small" color={WHITE} />
-                : <Text style={styles.codeBtnText}>Find</Text>}
+              <Text style={styles.codeCancel}>Cancel</Text>
             </TouchableOpacity>
           </View>
-          {codeError ? <Text style={styles.codeError}>{codeError}</Text> : null}
+        ) : (
           <TouchableOpacity
-            onPress={() => { setShowCodeEntry(false); setCode(''); setCodeError(null); }}
+            style={styles.row}
+            onPress={() => setShowCodeEntry(true)}
+            activeOpacity={0.6}
             accessibilityRole="button"
           >
-            <Text style={styles.codeCancel}>Cancel</Text>
+            <Icon name="vpn-key" size={20} color={PRIMARY_COLOR} style={styles.rowIcon} />
+            <Text style={styles.rowText}>Enter an organization code</Text>
+            <Icon name="chevron-right" size={22} color={GRAY_300} />
           </TouchableOpacity>
-        </View>
-      ) : (
+        )}
         <TouchableOpacity
-          style={styles.codeLink}
-          onPress={() => setShowCodeEntry(true)}
+          style={[styles.row, styles.rowDivider]}
+          onPress={() => navigation.navigate('CreateOrg')}
+          activeOpacity={0.6}
           accessibilityRole="button"
         >
-          <Icon name="vpn-key" size={16} color={PRIMARY_COLOR} />
-          <Text style={styles.codeLinkText}>Have an organization code?</Text>
+          <Icon name="add-circle-outline" size={20} color={PRIMARY_COLOR} style={styles.rowIcon} />
+          <Text style={styles.rowText}>Request access for your organization</Text>
+          <Icon name="chevron-right" size={22} color={GRAY_300} />
         </TouchableOpacity>
-      )}
+      </View>
+    </View>
+  );
 
-      {isLoading ? (
-        <ActivityIndicator style={styles.centered} size="large" color={PRIMARY_COLOR} />
-      ) : error ? (
-        <View style={styles.centered}>
-          <Icon name="wifi-off" size={40} color={GRAY_300} />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={loadOrgs}>
-            <Text style={styles.retryBtnText}>Try again</Text>
-          </TouchableOpacity>
-        </View>
-      ) : filtered.length === 0 ? (
-        <View style={styles.centered}>
-          <Icon name="search-off" size={40} color={GRAY_300} />
-          <Text style={styles.emptyText}>
-            {query.length > 0 ? 'No organizations found.' : 'No organizations yet.'}
-          </Text>
-          {query.length > 0 && (
-            <Text style={styles.emptyHint}>Try a different search term.</Text>
-          )}
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => item.orgId}
-          contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={isLoading} onRefresh={loadOrgs} tintColor={PRIMARY_COLOR} />}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.orgCard} onPress={() => handleSelect(item)} activeOpacity={0.75}>
+  const emptyState = isLoading ? (
+    <ActivityIndicator style={styles.centered} size="large" color={PRIMARY_COLOR} />
+  ) : error ? (
+    <View style={styles.centered}>
+      <Icon name="wifi-off" size={40} color={GRAY_300} />
+      <Text style={styles.errorText}>{error}</Text>
+      <TouchableOpacity style={styles.retryBtn} onPress={loadOrgs}>
+        <Text style={styles.retryBtnText}>Try again</Text>
+      </TouchableOpacity>
+    </View>
+  ) : (
+    <View style={styles.centered}>
+      <Icon name="search-off" size={36} color={GRAY_300} />
+      <Text style={styles.emptyText}>
+        {query.length > 0 ? 'No organizations match that name.' : 'No organizations yet.'}
+      </Text>
+      {query.length > 0 && (
+        <Text style={styles.emptyHint}>Check the spelling, or use a code below.</Text>
+      )}
+    </View>
+  );
+
+  return (
+    <ScreenContainer padded={false}>
+      <FlatList
+        data={isLoading || error ? [] : filtered}
+        keyExtractor={(item) => item.orgId}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        ListHeaderComponent={header}
+        ListEmptyComponent={emptyState}
+        ListFooterComponent={footer}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={loadOrgs} tintColor={PRIMARY_COLOR} />}
+        renderItem={({ item, index }) => {
+          const color = item.primaryColor ?? PRIMARY_COLOR;
+          const isFirst = index === 0;
+          const isLast = index === filtered.length - 1;
+          const signIn = signInLabel(item.authMethod);
+          return (
+            <TouchableOpacity
+              style={[
+                styles.orgRow,
+                isFirst && styles.groupTop,
+                isLast && styles.groupBottom,
+                !isFirst && styles.rowDivider,
+              ]}
+              onPress={() => handleSelect(item)}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}. ${signIn}`}
+            >
               {item.logoUrl ? (
-                <OrgLogo uri={item.logoUrl} primaryColor={item.primaryColor} />
+                <OrgLogo uri={item.logoUrl} primaryColor={color} />
               ) : (
-                <View style={[styles.orgLogo, styles.orgLogoPlaceholder, { backgroundColor: `${item.primaryColor ?? PRIMARY_COLOR}22` }]}>
-                  <Icon name="directions-bus" size={26} color={item.primaryColor ?? PRIMARY_COLOR} />
+                <View style={[styles.orgLogo, styles.orgLogoPlaceholder, { backgroundColor: `${color}1A` }]}>
+                  <Icon name="directions-bus" size={24} color={color} />
                 </View>
               )}
               <View style={styles.orgInfo}>
-                <Text style={styles.orgName}>{item.name}</Text>
-                <Text style={styles.orgType}>{item.mapCenter ? 'Active' : ''}</Text>
-              </View>
-              <View style={styles.authBadge}>
-                <Text style={styles.authBadgeText}>
-                  {AUTH_METHOD_LABEL[item.authMethod] ?? item.authMethod}
-                </Text>
+                <Text style={styles.orgName} numberOfLines={2}>{item.name}</Text>
+                <Text style={styles.orgMeta}>{signIn}</Text>
               </View>
               <Icon name="chevron-right" size={22} color={GRAY_300} />
             </TouchableOpacity>
-          )}
-        />
-      )}
-
-      {!isLoading && !error && (
-        <TouchableOpacity
-          style={styles.createOrgBtn}
-          onPress={() => navigation.navigate('CreateOrg')}
-          activeOpacity={0.8}
-        >
-          <Icon name="add-circle-outline" size={20} color={PRIMARY_COLOR} />
-          <Text style={styles.createOrgBtnText}>Request access for your organization</Text>
-        </TouchableOpacity>
-      )}
+          );
+        }}
+      />
     </ScreenContainer>
   );
 }
 
+const GROUP_BORDER = {
+  borderColor: GRAY_200,
+  borderLeftWidth: StyleSheet.hairlineWidth * 2,
+  borderRightWidth: StyleSheet.hairlineWidth * 2,
+};
+
 const styles = StyleSheet.create({
-  hero: {
-    alignItems: 'center',
-    paddingTop: spacing.section * 4,
-    paddingBottom: spacing.section * 2.5,
+  list: {
+    paddingHorizontal: spacing.screenPadding,
+    paddingBottom: spacing.section * 4,
+    flexGrow: 1,
   },
-  brandCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: spacing.section * 2,
+  },
+  brandMark: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     backgroundColor: PRIMARY_COLOR,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 18,
-    shadowColor: PRIMARY_COLOR,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+  },
+  brandName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: GRAY_900,
   },
   title: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '800',
     color: GRAY_900,
     letterSpacing: -0.5,
+    lineHeight: 34,
+    marginTop: spacing.section * 3,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 15,
     color: GRAY_500,
-    marginTop: 6,
+    lineHeight: 21,
+    marginTop: 8,
+    marginBottom: spacing.section * 2.4,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: WHITE,
-    borderRadius: borderRadius.lg,
-    marginHorizontal: spacing.section,
-    marginBottom: spacing.item,
+    backgroundColor: GRAY_50,
+    borderRadius: borderRadius.md,
     paddingHorizontal: spacing.item,
     height: 48,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     borderColor: GRAY_200,
-    shadowColor: BLACK,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
   searchIcon: {
     marginRight: 8,
   },
-  codeLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    marginHorizontal: spacing.section,
-    marginBottom: spacing.item,
-    paddingVertical: 4,
-  },
-  codeLinkText: { fontSize: 14, fontWeight: '600', color: PRIMARY_COLOR },
-  codeBox: {
-    backgroundColor: WHITE,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: GRAY_200,
-    marginHorizontal: spacing.section,
-    marginBottom: spacing.item,
-    padding: spacing.item,
-    gap: 10,
-  },
-  codeLabel: { fontSize: 14, fontWeight: '600', color: GRAY_900 },
-  codeRow: { flexDirection: 'row', gap: 8 },
-  codeInput: {
-    flex: 1,
-    height: 46,
-    borderWidth: 1,
-    borderColor: GRAY_300,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 12,
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: 3,
-    color: GRAY_900,
-  },
-  codeBtn: {
-    minWidth: 76,
-    height: 46,
-    borderRadius: borderRadius.md,
-    backgroundColor: PRIMARY_COLOR,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  codeBtnText: { color: WHITE, fontSize: 15, fontWeight: '700' },
-  codeError: { fontSize: 13, color: DANGER_COLOR },
-  codeCancel: { fontSize: 13, color: GRAY_500, alignSelf: 'flex-start' },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     color: GRAY_900,
   },
-  list: {
-    paddingHorizontal: spacing.section,
-    paddingBottom: spacing.section * 2,
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: GRAY_500,
+    marginTop: spacing.section * 2.4,
+    marginBottom: 8,
+    marginLeft: 4,
   },
-  orgCard: {
+  group: {
+    backgroundColor: WHITE,
+    borderRadius: borderRadius.md,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: GRAY_200,
+    overflow: 'hidden',
+  },
+  groupTop: {
+    borderTopWidth: StyleSheet.hairlineWidth * 2,
+    borderTopLeftRadius: borderRadius.md,
+    borderTopRightRadius: borderRadius.md,
+  },
+  groupBottom: {
+    borderBottomWidth: StyleSheet.hairlineWidth * 2,
+    borderBottomLeftRadius: borderRadius.md,
+    borderBottomRightRadius: borderRadius.md,
+  },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth * 2,
+    borderTopColor: GRAY_200,
+  },
+  orgRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: WHITE,
-    borderRadius: borderRadius.xl,
-    padding: spacing.item,
-    marginBottom: spacing.item / 2,
-    ...cardShadow,
+    paddingHorizontal: spacing.item,
+    paddingVertical: spacing.item,
+    minHeight: 68,
+    ...GROUP_BORDER,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.item,
+    minHeight: 54,
+  },
+  rowIcon: {
+    marginRight: spacing.item,
+  },
+  rowText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    color: GRAY_900,
+    paddingVertical: spacing.item,
   },
   orgLogo: {
     width: 44,
     height: 44,
-    borderRadius: borderRadius.md,
+    borderRadius: 10,
     marginRight: spacing.item,
   },
   orgLogoPlaceholder: {
-    backgroundColor: '#f0f4ff',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -417,34 +459,53 @@ const styles = StyleSheet.create({
   },
   orgInfo: {
     flex: 1,
+    marginRight: 4,
   },
   orgName: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
     color: GRAY_900,
   },
-  orgType: {
-    fontSize: 12,
+  orgMeta: {
+    fontSize: 13,
     color: GRAY_500,
     marginTop: 2,
   },
-  authBadge: {
-    backgroundColor: '#eef2ff',
-    borderRadius: borderRadius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginRight: 8,
+  codeBox: {
+    padding: spacing.item,
+    gap: 10,
   },
-  authBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: PRIMARY_COLOR,
-  },
-  centered: {
+  codeLabel: { fontSize: 14, fontWeight: '600', color: GRAY_900 },
+  codeRow: { flexDirection: 'row', gap: 8 },
+  codeInput: {
     flex: 1,
+    height: 46,
+    borderWidth: 1,
+    borderColor: GRAY_300,
+    borderRadius: borderRadius.sm,
+    paddingHorizontal: 12,
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 3,
+    color: GRAY_900,
+  },
+  codeBtn: {
+    minWidth: 76,
+    height: 46,
+    borderRadius: borderRadius.sm,
+    backgroundColor: PRIMARY_COLOR,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  codeBtnText: { color: WHITE, fontSize: 15, fontWeight: '700' },
+  codeError: { fontSize: 13, color: DANGER_COLOR },
+  codeCancel: { fontSize: 14, color: GRAY_500, alignSelf: 'flex-start' },
+  centered: {
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    paddingVertical: spacing.section * 5,
   },
   errorText: {
     color: GRAY_500,
@@ -453,25 +514,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   emptyText: {
+    color: GRAY_700,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  emptyHint: {
     color: GRAY_500,
-    fontSize: 14,
-  },
-  createOrgBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 16,
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  createOrgBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: PRIMARY_COLOR,
+    fontSize: 13,
   },
   retryBtn: {
-    marginTop: 12,
+    marginTop: 8,
     paddingHorizontal: 24,
     paddingVertical: 10,
     backgroundColor: PRIMARY_COLOR,
@@ -481,10 +533,5 @@ const styles = StyleSheet.create({
     color: WHITE,
     fontWeight: '600',
     fontSize: 14,
-  },
-  emptyHint: {
-    color: GRAY_400,
-    fontSize: 13,
-    marginTop: 4,
   },
 });
