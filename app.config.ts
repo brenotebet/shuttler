@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Shuttler',
   slug: 'shuttler',
-  version: '1.2.2',
+  version: '1.2.3',
   // 'com.shuttler.app' is where expo-auth-session's Google provider returns on
   // Android (`${applicationId}:/oauthredirect`); without it the sign-in tab
   // never hands control back to the app.
