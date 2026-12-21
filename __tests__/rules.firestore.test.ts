@@ -518,6 +518,89 @@ describe('K-12 approval', () => {
   });
 });
 
+// Payloads mirror what DriverScreen and LocationContext write; keep in sync.
+describe("driver's side of a stop request", () => {
+  const req1 = (uid = 'driver') => doc(as(uid), 'orgs/emailOrg/stopRequests/req1');
+  const setStatus = async (status: string, extra: Record<string, unknown> = {}) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'orgs/emailOrg/stopRequests/req1'), { status, ...extra });
+    });
+  };
+
+  it('stamps the approach and arrival heads-ups', async () => {
+    await assertSucceeds(updateDoc(req1(), { approachingAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(req1(), { arrivedAt: serverTimestamp() }));
+  });
+
+  it('asks the rider to confirm a drive-by or a logged boarding', async () => {
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'awaiting_confirmation',
+      confirmationExpiresAtMs: Date.now() + 5 * 60 * 1000,
+      completedReason: 'proximity_drive_by',
+      driverUid: 'driver',
+    }));
+    await setStatus('accepted');
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'awaiting_confirmation',
+      confirmationExpiresAtMs: Date.now() + 5 * 60 * 1000,
+      completedReason: 'driver_boarding_save',
+      driverUid: 'driver',
+    }));
+  });
+
+  it('cancels as "No one here", skipped or offline', async () => {
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'cancelled', cancelledReason: 'driver_no_show', cancelledAt: serverTimestamp(),
+    }));
+    await setStatus('pending');
+    await assertSucceeds(updateDoc(req1(), {
+      status: 'cancelled', cancelledReason: 'driver_skipped', cancelledAt: serverTimestamp(),
+    }));
+    await setStatus('pending');
+    // LocationContext cancels with a merged set when the driver goes offline.
+    await assertSucceeds(setDoc(req1(), {
+      status: 'cancelled', cancelledAt: serverTimestamp(), cancelledReason: 'driver_offline',
+    }, { merge: true }));
+  });
+
+  it("cannot rewrite the rider, stop, org, expiry or creation time", async () => {
+    await assertFails(updateDoc(req1(), { status: 'accepted', studentUid: 'admin' }));
+    await assertFails(updateDoc(req1(), { status: 'accepted', stopId: 'elsewhere' }));
+    await assertFails(updateDoc(req1(), { status: 'accepted', orgId: 'ssoOrg' }));
+    await assertFails(updateDoc(req1(), { status: 'accepted', expiresAtMs: 9e15 }));
+    await assertFails(updateDoc(req1(), { arrivedAt: serverTimestamp(), createdAt: serverTimestamp() }));
+  });
+
+  it('cannot change a request once it is no longer active', async () => {
+    await setStatus('cancelled', { cancelledReason: 'driver_no_show' });
+    await assertFails(updateDoc(req1(), { status: 'pending' }));
+    await assertFails(updateDoc(req1(), { cancelledReason: 'student_cancelled' }));
+
+    await setStatus('completed', { completedReason: 'rider_confirmed' });
+    await assertFails(updateDoc(req1(), { completedReason: 'proximity_drive_by' }));
+
+    // While the rider is being asked, only the rider can answer.
+    await setStatus('awaiting_confirmation', { completedReason: 'proximity_drive_by' });
+    await assertFails(updateDoc(req1(), {
+      status: 'completed', completedAt: serverTimestamp(), completedReason: 'proximity_drive_by',
+    }));
+  });
+
+  it("a rider or another org's driver cannot do the driver's part", async () => {
+    await assertFails(updateDoc(req1('student'), {
+      status: 'cancelled', cancelledReason: 'driver_no_show', cancelledAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(req1('student'), {
+      status: 'completed', completedAt: serverTimestamp(), completedReason: 'proximity_drive_by',
+    }));
+    await assertFails(updateDoc(req1('student'), { arrivedAt: serverTimestamp() }));
+    await assertFails(updateDoc(req1('k12Driver'), {
+      status: 'cancelled', cancelledReason: 'driver_no_show', cancelledAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(req1('stranger'), { arrivedAt: serverTimestamp() }));
+  });
+});
+
 describe("rider's own stop request", () => {
   const req1 = () => doc(as('student'), 'orgs/emailOrg/stopRequests/req1');
   const awaiting = async () => {
