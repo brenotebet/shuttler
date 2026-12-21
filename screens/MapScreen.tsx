@@ -958,6 +958,32 @@ export default function MapScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { bumpStopTracks(); }, [rideActive, destinationStopId]);
 
+  // A bus marker's badges: the ETA over the rider's own bus during a ride,
+  // and "Updated Xs ago" once its updates run late ("On Break" is loc.onBreak).
+  const busBadges = (id: string, loc: { onBreak: boolean; lastUpdated: Date }) => {
+    const updateAgeSeconds = (Date.now() - loc.lastUpdated.getTime()) / 1000;
+    return {
+      updateAgeSeconds,
+      showLateLabel: !loc.onBreak && updateAgeSeconds >= LATE_UPDATE_LABEL_SECONDS,
+      rideEtaText: rideActive && id === resolvedDriverId && !loc.onBreak && eta ? eta : null,
+    };
+  };
+  // Bus markers are snapshots like stop pins: when a badge appears, hides or
+  // changes text, a short tracksViewChanges window redraws it. They used to
+  // track for as long as any badge showed — a whole ride, a whole break —
+  // which re-rasterizes the SVG bus continuously (every 40 ms on the UI
+  // thread on Android) while the rider is watching their bus.
+  const busBadgeKey = busSlots
+    .map((id) => {
+      const loc = id ? busLocations[id] : undefined;
+      if (!id || !loc) return '';
+      const { updateAgeSeconds, showLateLabel, rideEtaText } = busBadges(id, loc);
+      return `${loc.onBreak ? 'break' : ''}:${rideEtaText ?? ''}:${showLateLabel ? formatLastSeen(updateAgeSeconds) : ''}`;
+    })
+    .join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { bumpBusTracks(); }, [busBadgeKey]);
+
   const userLocRef = useRef<{ latitude: number; longitude: number } | null>(null);
   // Serializes handleRequest so two rapid taps (different stops before the
   // first write commits) can't both pass the "no existing request" check.
@@ -2890,10 +2916,11 @@ const handleConfirmSheetConfirm = async () => {
             : busLocations[id];
 
           const animatedCoord = empty ? undefined : busRegions.current[id];
-          const updateAgeSeconds = (Date.now() - loc.lastUpdated.getTime()) / 1000;
-          const showLateLabel = !empty && !loc.onBreak && updateAgeSeconds >= LATE_UPDATE_LABEL_SECONDS;
           // The rider's own bus during a ride shows its ETA above it.
-          const rideEtaText = rideActive && id === resolvedDriverId && !loc.onBreak && eta ? eta : null;
+          const badges = busBadges(id, loc);
+          const { updateAgeSeconds } = badges;
+          const showLateLabel = !empty && badges.showLateLabel;
+          const rideEtaText = empty ? null : badges.rideEtaText;
           // Each bus is drawn in its route's color so riders can tell which
           // bus is which at a glance; no route → the org color.
           const busRoute = orgRoutes.find((r) => r.id === busRouteIds[id]);
@@ -2913,7 +2940,8 @@ const handleConfirmSheetConfirm = async () => {
                 if (group) openGroupChooser(group.members);
                 else handleBusPress(id);
               }}
-              tracksViewChanges={!empty && (forceBusTracks || loc.onBreak || showLateLabel || !!rideEtaText)}
+              // Badge changes bump forceBusTracks (busBadgeKey), like moves and recolors.
+              tracksViewChanges={!empty && forceBusTracks}
               opacity={hiddenInGroup ? 0 : 1}
               // zIndex must never change: Fabric orders a view's children by
               // zIndex (markers are position: absolute), so changing it moves
