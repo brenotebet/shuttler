@@ -30,6 +30,9 @@ interface Props {
   studentUid: string;
   stopName: string;
   childName?: string | null;
+  /** The bus waited at the stop and left (proximity drive-by); the driver
+   *  didn't log a boarding. */
+  driveBy?: boolean;
   primaryColor: string;
   onDone: () => void;
 }
@@ -67,6 +70,7 @@ export default function PickupConfirmModal({
   studentUid,
   stopName,
   childName,
+  driveBy = false,
   primaryColor,
   onDone,
 }: Props) {
@@ -98,7 +102,15 @@ export default function PickupConfirmModal({
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(requestRef);
         if (snap.data()?.status !== 'awaiting_confirmation') return;
-        tx.update(requestRef, { status: 'pending', confirmationExpiresAtMs: null });
+        // Clear the stamps from this bus's visit: the driver's app sends the
+        // heads-up and "Bus Arriving" alerts only while they're unset, so
+        // leaving them would make the next bus come by unannounced.
+        tx.update(requestRef, {
+          status: 'pending',
+          confirmationExpiresAtMs: null,
+          arrivedAt: null,
+          approachingAt: null,
+        });
         reverted = true;
       });
       if (reverted) {
@@ -187,7 +199,7 @@ export default function PickupConfirmModal({
 
               <Text style={styles.title}>{childName ? `Was ${childName} picked up?` : 'Were you picked up?'}</Text>
               <Text style={styles.subtitle}>
-                The driver marked a boarding at{'\n'}
+                {driveBy ? 'The bus just left' : 'The driver marked a boarding at'}{'\n'}
                 <Text style={{ fontWeight: '700' }}>{stopName}</Text>
               </Text>
 

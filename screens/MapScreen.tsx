@@ -3478,7 +3478,9 @@ const handleConfirmSheetConfirm = async () => {
                   : rideCardRequest.status === 'completed'
                     ? 'The bus has passed this stop.'
                     : rideCardRequest.status === 'awaiting_confirmation'
-                      ? 'The driver recorded a boarding — tap to confirm your pickup.'
+                      ? rideCardRequest.completedReason === 'proximity_drive_by'
+                        ? 'The bus just left your stop — tap to confirm your pickup.'
+                        : 'The driver recorded a boarding — tap to confirm your pickup.'
                       : role === 'parent'
                         ? `${rideCardRequest.childName ? `${rideCardRequest.childName}'s` : "Your child's"} stop is confirmed. The bus will pick them up.`
                         : 'Your stop is confirmed. The bus will pick you up.'}
@@ -3647,6 +3649,7 @@ const handleConfirmSheetConfirm = async () => {
           studentUid={studentUid}
           stopName={request.stop?.name ?? 'your stop'}
           childName={role === 'parent' ? request.childName ?? null : null}
+          driveBy={request.completedReason === 'proximity_drive_by'}
           primaryColor={primaryColor}
           onDone={() => setShowPickupConfirm(false)}
         />

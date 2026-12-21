@@ -569,4 +569,39 @@ describe("rider's own stop request", () => {
     await assertFails(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null, expiresAtMs: 9e15 }));
     await assertSucceeds(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null }));
   });
+
+  describe('after the bus came by (arrival stamps set)', () => {
+    const awaitingAfterVisit = async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await updateDoc(doc(ctx.firestore(), 'orgs/emailOrg/stopRequests/req1'), {
+          status: 'awaiting_confirmation', driverUid: 'driver', confirmationExpiresAtMs: Date.now() + 300_000,
+          completedReason: 'proximity_drive_by',
+          arrivedAt: Timestamp.fromMillis(Date.now() - 60_000),
+          approachingAt: Timestamp.fromMillis(Date.now() - 120_000),
+        });
+      });
+    };
+
+    it('says "not yet" and clears the stamps so the next bus is announced', async () => {
+      await awaitingAfterVisit();
+      await assertSucceeds(updateDoc(req1(), {
+        status: 'pending', confirmationExpiresAtMs: null, arrivedAt: null, approachingAt: null,
+      }));
+    });
+
+    it('still says "not yet" the way older app builds do (stamps untouched)', async () => {
+      await awaitingAfterVisit();
+      await assertSucceeds(updateDoc(req1(), { status: 'pending', confirmationExpiresAtMs: null }));
+    });
+
+    it('cannot set or move the arrival stamps', async () => {
+      await awaitingAfterVisit();
+      await assertFails(updateDoc(req1(), {
+        status: 'pending', confirmationExpiresAtMs: null, arrivedAt: serverTimestamp(),
+      }));
+      await assertFails(updateDoc(req1(), {
+        status: 'pending', confirmationExpiresAtMs: null, approachingAt: Timestamp.fromMillis(0),
+      }));
+    });
+  });
 });
