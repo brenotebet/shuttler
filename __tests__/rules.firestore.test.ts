@@ -132,6 +132,26 @@ describe('membership', () => {
   });
 });
 
+describe('org slugs', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'orgSlugs/hidden-school'), { orgId: 'k12Org', name: 'Hidden School', authMethod: 'phone' }),
+    );
+  });
+
+  it('nobody can list or read them directly, signed in or not (the backend serves the org list)', async () => {
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(getDocs(collection(anon, 'orgSlugs')));
+    await assertFails(getDoc(doc(anon, 'orgSlugs/hidden-school')));
+    await assertFails(getDocs(collection(as('student'), 'orgSlugs')));
+    await assertFails(getDoc(doc(as('admin'), 'orgSlugs/hidden-school')));
+  });
+
+  it('nobody can write them', async () => {
+    await assertFails(setDoc(doc(as('admin'), 'orgSlugs/emailorg'), { orgId: 'emailOrg' }));
+  });
+});
+
 describe('K-12 parents', () => {
   const parent = (uid: string) => as(uid, 'phone');
 

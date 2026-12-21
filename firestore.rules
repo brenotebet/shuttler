@@ -117,12 +117,13 @@ service cloud.firestore {
                 || request.resource.data[field].size() <= resource.data.get(field, []).size()));
     }
 
-    // ---------- Public org slug lookup (org selector screen) ----------
-    // Anyone (unauthenticated) can list orgs to find their school/venue.
-    // Server-side admin SDK writes these — clients cannot.
+    // ---------- Org slug lookup ----------
+    // Backend only (Admin SDK). Clients find orgs through GET /orgs and
+    // /orgs/:slug, which hide unlisted and unreviewed orgs; reading this
+    // collection directly would list every org's name and orgId, unlisted
+    // ones included (they must only be findable by join code).
     match /orgSlugs/{slug} {
-      allow read: if true;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     // ---------- Org invite codes ----------
