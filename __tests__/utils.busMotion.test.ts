@@ -6,6 +6,8 @@ import {
   DEFAULT_GLIDE_MS,
   shouldJumpToPosition,
   shouldWriteBusPosition,
+  shouldSendHeartbeat,
+  HEARTBEAT_INTERVAL_MS,
   WRITE_MIN_INTERVAL_MS,
   polledGlideDurationMs,
   POLL_GLIDE_SLACK_MS,
@@ -157,5 +159,20 @@ describe('shouldWriteBusPosition', () => {
       }
     }
     expect(writes).toBe(15);
+  });
+});
+
+describe('shouldSendHeartbeat', () => {
+  const t0 = 1_700_000_000_000;
+
+  it('re-sends a parked bus only once per heartbeat interval', () => {
+    expect(shouldSendHeartbeat(t0 + HEARTBEAT_INTERVAL_MS - 1, t0, false)).toBe(false);
+    expect(shouldSendHeartbeat(t0 + HEARTBEAT_INTERVAL_MS, t0, false)).toBe(true);
+  });
+
+  // The bus stopped: no later fix is coming to replace the held-back one.
+  it('sends a held-back fix as soon as the write interval allows', () => {
+    expect(shouldSendHeartbeat(t0 + WRITE_MIN_INTERVAL_MS - 1, t0, true)).toBe(false);
+    expect(shouldSendHeartbeat(t0 + WRITE_MIN_INTERVAL_MS, t0, true)).toBe(true);
   });
 });

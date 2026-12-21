@@ -28,6 +28,24 @@ export function shouldWriteBusPosition(nowMs: number, lastWriteMs: number): bool
   return nowMs - lastWriteMs >= WRITE_MIN_INTERVAL_MS;
 }
 
+/**
+ * A parked bus stops producing GPS fixes, so its last position is re-sent at
+ * least this often to stay inside riders' freshness window.
+ */
+export const HEARTBEAT_INTERVAL_MS = 15 * 1000;
+
+/**
+ * Whether the driver's heartbeat should write the bus position now.
+ * `hasUnsentFix`: the newest fix was held back by shouldWriteBusPosition. While
+ * the bus moves, the next fix replaces it, but when the bus stops there is no
+ * next fix, so without this the bus stays drawn where it was up to
+ * WRITE_MIN_INTERVAL_MS before it stopped, short of the stop it pulled into.
+ */
+export function shouldSendHeartbeat(nowMs: number, lastWriteMs: number, hasUnsentFix: boolean): boolean {
+  if (hasUnsentFix) return shouldWriteBusPosition(nowMs, lastWriteMs);
+  return nowMs - lastWriteMs >= HEARTBEAT_INTERVAL_MS;
+}
+
 /** Driver phones write about every WRITE_MIN_INTERVAL_MS. */
 export const DEFAULT_GLIDE_MS = WRITE_MIN_INTERVAL_MS;
 const MIN_GLIDE_MS = 800;
