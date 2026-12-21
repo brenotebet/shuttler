@@ -42,3 +42,22 @@ index b755f9b..a915ace 100644
      this.buildDrawingCache();
  
      // Do not create the doublebuffer-bitmap each time. reuse it to save memory.
+diff --git a/node_modules/react-native-maps/ios/AirGoogleMaps/AIRGoogleMapMarker.m b/node_modules/react-native-maps/ios/AirGoogleMaps/AIRGoogleMapMarker.m
+index 73bfd84..f5c5029 100644
+--- a/node_modules/react-native-maps/ios/AirGoogleMaps/AIRGoogleMapMarker.m
++++ b/node_modules/react-native-maps/ios/AirGoogleMaps/AIRGoogleMapMarker.m
+@@ -196,7 +196,14 @@ CGRect unionRect(CGRect a, CGRect b) {
+ }
+ 
+ - (void)setCoordinate:(CLLocationCoordinate2D)coordinate {
++  // Shuttler patch: GMSMarker.position is implicitly animated (0.25 s). While
++  // JS drives a glide, a new position arrives every frame and restarts that
++  // animation before it gets anywhere, so buses stood still and then jumped.
++  [CATransaction begin];
++  [CATransaction setDisableActions:YES];
++  [CATransaction setAnimationDuration:0];
+   _realMarker.position = coordinate;
++  [CATransaction commit];
+ }
+ 
+ - (CLLocationCoordinate2D)coordinate {
