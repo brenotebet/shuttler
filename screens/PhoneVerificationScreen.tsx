@@ -38,6 +38,9 @@ import {
   GRAY_500,
   GRAY_700,
   GRAY_900,
+  SUCCESS_BG_SUBTLE,
+  SUCCESS_BORDER,
+  SUCCESS_DARK,
 } from '../src/constants/theme';
 import { cardShadow, borderRadius } from '../src/styles/common';
 import type { RootStackParamList } from '../navigation/StackNavigator';
@@ -275,17 +278,17 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#f0fdf4',
+    backgroundColor: SUCCESS_BG_SUBTLE,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: '#bbf7d0',
+    borderColor: SUCCESS_BORDER,
     padding: 14,
     marginBottom: 24,
   },
   infoText: {
     flex: 1,
     fontSize: 14,
-    color: '#166534',
+    color: SUCCESS_DARK,
     lineHeight: 20,
   },
   fieldLabel: {

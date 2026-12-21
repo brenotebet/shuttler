@@ -40,6 +40,8 @@ import {
   GRAY_600,
   GRAY_700,
   GRAY_900,
+  WARNING_COLOR,
+  WARNING_TEXT,
 } from '../src/constants/theme';
 import { useFirstLoginOnboarding } from '../src/hooks/useFirstLoginOnboarding';
 
@@ -121,7 +123,7 @@ function SetupChecklist({
           style={checklistStyles.step}
           onPress={() => onNavigate('auth')}
         >
-          <Icon name="error-outline" size={18} color="#d97706" />
+          <Icon name="error-outline" size={18} color={WARNING_COLOR} />
           <Text style={[checklistStyles.stepLabel, checklistStyles.attentionLabel]}>
             You have an unfinished SSO draft — test or activate it
           </Text>
@@ -229,7 +231,7 @@ const checklistStyles = StyleSheet.create({
     textDecorationLine: 'line-through',
   },
   attentionLabel: {
-    color: '#b45309',
+    color: WARNING_TEXT,
     fontWeight: '500',
   },
 });

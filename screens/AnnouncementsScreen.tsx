@@ -35,6 +35,7 @@ import {
   GRAY_600,
   GRAY_800,
   GRAY_900,
+  WARNING_COLOR,
 } from '../src/constants/theme';
 
 interface ActiveAlert {
@@ -48,8 +49,9 @@ interface ActiveAlert {
 }
 
 const SEVERITY_OPTIONS: { value: AnnouncementSeverity; label: string; icon: string; color: string }[] = [
-  { value: 'info', label: 'Notice', icon: 'campaign', color: '#2563eb' },
-  { value: 'warning', label: 'Delay', icon: 'warning-amber', color: '#d97706' },
+  // 'info' has no fixed color: it takes the org's color at render (severityColor).
+  { value: 'info', label: 'Notice', icon: 'campaign', color: '' },
+  { value: 'warning', label: 'Delay', icon: 'warning-amber', color: WARNING_COLOR },
   { value: 'alert', label: 'Urgent', icon: 'error-outline', color: DANGER_COLOR },
 ];
 
@@ -157,6 +159,8 @@ export default function AnnouncementsScreen() {
 
   const severityMeta = (s: AnnouncementSeverity) =>
     SEVERITY_OPTIONS.find((o) => o.value === s) ?? SEVERITY_OPTIONS[0];
+  const severityColor = (opt: { value: AnnouncementSeverity; color: string }) =>
+    opt.value === 'info' ? primaryColor : opt.color;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -175,14 +179,15 @@ export default function AnnouncementsScreen() {
                 <View style={styles.chipRow}>
                   {SEVERITY_OPTIONS.map((opt) => {
                     const selected = severity === opt.value;
+                    const optColor = severityColor(opt);
                     return (
                       <TouchableOpacity
                         key={opt.value}
-                        style={[styles.chip, selected && { backgroundColor: `${opt.color}15`, borderColor: opt.color }]}
+                        style={[styles.chip, selected && { backgroundColor: `${optColor}15`, borderColor: optColor }]}
                         onPress={() => setSeverity(opt.value)}
                       >
-                        <Icon name={opt.icon} size={16} color={selected ? opt.color : GRAY_500} />
-                        <Text style={[styles.chipText, selected && { color: opt.color, fontWeight: '700' }]}>
+                        <Icon name={opt.icon} size={16} color={selected ? optColor : GRAY_500} />
+                        <Text style={[styles.chipText, selected && { color: optColor, fontWeight: '700' }]}>
                           {opt.label}
                         </Text>
                       </TouchableOpacity>
@@ -249,7 +254,7 @@ export default function AnnouncementsScreen() {
               const expired = !!a.expiresAt && a.expiresAt.getTime() <= Date.now();
               return (
                 <View key={a.id} style={styles.alertCard}>
-                  <Icon name={meta.icon} size={20} color={meta.color} style={{ marginTop: 2 }} />
+                  <Icon name={meta.icon} size={20} color={severityColor(meta)} style={{ marginTop: 2 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.alertTitle}>{a.title}</Text>
                     {a.body ? <Text style={styles.alertBody}>{a.body}</Text> : null}

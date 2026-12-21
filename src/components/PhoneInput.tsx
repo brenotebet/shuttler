@@ -13,6 +13,7 @@ import {
   GRAY_700,
   GRAY_900,
 } from '../constants/theme';
+import { useOrgTheme } from '../org/useOrgTheme';
 
 export type Country = {
   flag: string;
@@ -126,6 +127,7 @@ export default function PhoneInput({
   editable = true,
   style,
 }: Props) {
+  const { primaryColor } = useOrgTheme();
   const parsed = useMemo(() => parseE164(value || ''), []);  // parse once on mount
   const [country, setCountry] = useState<Country>(parsed.country);
   const [localNumber, setLocalNumber] = useState(parsed.local);
@@ -235,14 +237,14 @@ export default function PhoneInput({
                 const selected = country.code === item.code;
                 return (
                   <TouchableOpacity
-                    style={[styles.countryRow, selected && styles.countryRowSelected]}
+                    style={[styles.countryRow, selected && { backgroundColor: `${primaryColor}14` }]}
                     onPress={() => handleCountrySelect(item)}
                     activeOpacity={0.7}
                   >
                     <Text style={styles.rowFlag}>{item.flag}</Text>
                     <Text style={styles.rowName} numberOfLines={1}>{item.name}</Text>
                     <Text style={styles.rowDial}>{item.dialCode}</Text>
-                    {selected && <Icon name="check" size={16} color="#4f46e5" />}
+                    {selected && <Icon name="check" size={16} color={primaryColor} />}
                   </TouchableOpacity>
                 );
               }}
@@ -340,9 +342,6 @@ const styles = StyleSheet.create({
     gap: 10,
     borderBottomWidth: 1,
     borderColor: GRAY_50,
-  },
-  countryRowSelected: {
-    backgroundColor: '#f0f4ff',
   },
   rowFlag: {
     fontSize: 20,

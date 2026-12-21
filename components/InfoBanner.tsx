@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet, StyleProp, ViewStyle, TouchableOpacity, ActivityIndicator } from 'react-native'
 import { Text } from './Text';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { CARD_BACKGROUND, TEXT_PRIMARY, TEXT_SECONDARY, GRAY_700, BORDER_COLOR, DANGER_COLOR } from '../src/constants/theme';
+import { CARD_BACKGROUND, TEXT_PRIMARY, TEXT_SECONDARY, GRAY_700, BORDER_COLOR, DANGER_COLOR, DANGER_BG, DANGER_BORDER, DANGER_DARK, WARNING_BG, WARNING_BORDER, WARNING_DARK } from '../src/constants/theme';
 import { useOrgTheme } from '../src/org/useOrgTheme';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 
@@ -11,13 +11,12 @@ import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 // a stack of banners at the top of a screen — colors below are the values
 // already in use across the app's status banners, kept as-is rather than
 // redesigned so this is a consolidation, not a restyle.
-export type InfoBannerVariant = 'tip' | 'neutral' | 'warning' | 'purple' | 'error';
+export type InfoBannerVariant = 'tip' | 'neutral' | 'warning' | 'error';
 
 const VARIANT_COLORS: Record<Exclude<InfoBannerVariant, 'tip'>, { bg: string; border: string; text: string }> = {
   neutral: { bg: '#f8fafc', border: BORDER_COLOR, text: GRAY_700 },
-  warning: { bg: '#fffbeb', border: '#fcd34d', text: '#92400e' },
-  purple: { bg: '#f5f3ff', border: '#c4b5fd', text: '#7c3aed' },
-  error: { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' },
+  warning: { bg: WARNING_BG, border: WARNING_BORDER, text: WARNING_DARK },
+  error: { bg: DANGER_BG, border: DANGER_BORDER, text: DANGER_DARK },
 };
 
 export type InfoBannerProps = {
@@ -57,7 +56,7 @@ export default function InfoBanner({
         {loading ? (
           <ActivityIndicator size="small" color={colors.text} />
         ) : (
-          <Icon name={icon} size={16} color={colors.text} />
+          <Icon name={icon} size={16} color={variant === 'neutral' ? primaryColor : colors.text} />
         )}
         <View style={styles.flatTextWrapper}>
           <Text style={[styles.flatTitle, { color: colors.text }]}>{title}</Text>

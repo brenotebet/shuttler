@@ -33,6 +33,17 @@ import {
   GRAY_700,
   GRAY_900,
   BORDER_COLOR,
+  DANGER_BG,
+  DANGER_BG_STRONG,
+  DANGER_BORDER,
+  DANGER_DARK,
+  SUCCESS_BG,
+  SUCCESS_DARK,
+  WARNING_ACCENT,
+  WARNING_BG_STRONG,
+  WARNING_DARK,
+  WARNING_BG,
+  WARNING_COLOR,
 } from '../src/constants/theme';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 import { FRESHNESS_WINDOW_SECONDS, STALE_WINDOW_SECONDS } from '../src/constants/stops';
@@ -99,9 +110,9 @@ function getDistanceInMeters(lat1: number, lon1: number, lat2: number, lon2: num
 const AT_STOP_METERS = 75;
 
 const OCCUPANCY_LABEL: Record<string, { label: string; color: string; bg: string }> = {
-  open: { label: 'Seats open', color: '#166534', bg: '#dcfce7' },
-  filling: { label: 'Filling up', color: '#854d0e', bg: '#fef9c3' },
-  full: { label: 'Full', color: '#991b1b', bg: '#fee2e2' },
+  open: { label: 'Seats open', color: SUCCESS_DARK, bg: SUCCESS_BG },
+  filling: { label: 'Filling up', color: WARNING_DARK, bg: WARNING_BG_STRONG },
+  full: { label: 'Full', color: DANGER_DARK, bg: DANGER_BG_STRONG },
 };
 
 // ---- Driver Analytics Types & Helpers ----
@@ -852,7 +863,7 @@ export default function AdminDashboardScreen() {
           onPress={() => navigation.navigate('AdminOrgSetup')}
           activeOpacity={0.8}
         >
-          <Icon name="warning" size={16} color="#7c2d12" />
+          <Icon name="warning" size={16} color={DANGER_DARK} />
           <Text style={styles.pastDueBannerText}>Payment failed — subscription past due.</Text>
           <Text style={styles.pastDueBannerLink}>Fix billing →</Text>
         </TouchableOpacity>
@@ -863,7 +874,7 @@ export default function AdminDashboardScreen() {
           onPress={() => navigation.navigate('AdminOrgSetup')}
           activeOpacity={0.8}
         >
-          <Icon name="warning" size={16} color="#7c2d12" />
+          <Icon name="warning" size={16} color={DANGER_DARK} />
           <Text style={styles.pastDueBannerText}>Free trial ended — buses and riders are paused.</Text>
           <Text style={styles.pastDueBannerLink}>Choose a plan →</Text>
         </TouchableOpacity>
@@ -1001,16 +1012,16 @@ export default function AdminDashboardScreen() {
 
 const styles = StyleSheet.create({
   pastDueBanner: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: DANGER_BG,
     borderBottomWidth: 1,
-    borderBottomColor: '#fca5a5',
+    borderBottomColor: DANGER_BORDER,
     paddingHorizontal: spacing.screenPadding,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  pastDueBannerText: { flex: 1, fontSize: 13, color: '#7c2d12', fontWeight: '500' },
+  pastDueBannerText: { flex: 1, fontSize: 13, color: DANGER_DARK, fontWeight: '500' },
   pastDueBannerLink: { fontSize: 13, color: DANGER_COLOR, fontWeight: '700' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scroll: {
@@ -1105,12 +1116,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: borderRadius.xl,
   },
-  badgeOnline: { backgroundColor: '#dcfce7' },
+  badgeOnline: { backgroundColor: SUCCESS_BG },
   badgeOffline: { backgroundColor: '#f1f5f9' },
-  badgeWarn: { backgroundColor: '#fef9c3' },
-  badgeBreak: { backgroundColor: '#e0f2fe' },
-  dotBreak: { backgroundColor: '#0284c7' },
-  textBreak: { color: '#075985' },
+  badgeWarn: { backgroundColor: WARNING_BG_STRONG },
+  // Amber, matching the break chip on the map and the driver screen.
+  badgeBreak: { backgroundColor: WARNING_BG },
+  dotBreak: { backgroundColor: WARNING_COLOR },
+  textBreak: { color: WARNING_DARK },
   chevron: { marginLeft: 6, marginTop: 2 },
   sectionHint: { fontSize: 12, color: GRAY_400, marginTop: -4, marginBottom: 8 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
@@ -1130,11 +1142,11 @@ const styles = StyleSheet.create({
   statusDot: { width: 7, height: 7, borderRadius: 4, marginRight: 5 },
   dotOnline: {},
   dotOffline: { backgroundColor: '#94a3b8' },
-  dotWarn: { backgroundColor: '#eab308' },
+  dotWarn: { backgroundColor: WARNING_ACCENT },
   statusText: { fontSize: 12, fontWeight: '600' },
   textOnline: {},
   textOffline: { color: TEXT_SECONDARY },
-  textWarn: { color: '#854d0e' },
+  textWarn: { color: WARNING_DARK },
 
   durationText: { fontSize: 12, color: TEXT_SECONDARY, marginBottom: 4 },
   onlineTimeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 10 },

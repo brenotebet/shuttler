@@ -148,7 +148,8 @@ export default function DriverHistoryScreen() {
     }
   });
 
-  const colors = ['#4B2E83', '#7E57C2', '#9575CD', '#B39DDB', '#D1C4E9'];
+  // Shades of the org color (full, then 80/60/40/20% opacity).
+  const colors = [primaryColor, `${primaryColor}CC`, `${primaryColor}99`, `${primaryColor}66`, `${primaryColor}33`];
   const destinationData = Object.keys(destinationCounts).map((dest, i) => ({
     name: dest,
     count: destinationCounts[dest],
