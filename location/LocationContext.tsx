@@ -27,7 +27,7 @@ import { routeHasServingBus } from '../src/utils/routeDisplay';
 import { notifyStudentRequestCancelled } from '../src/utils/pushNotifications';
 import { showAlert } from '../src/utils/alerts';
 import { ONLINE_BUS_STALE_SECONDS } from '../src/constants/stops';
-import { shouldWriteBusPosition } from '../src/utils/busMotion';
+import { shouldSendHeartbeat, shouldWriteBusPosition } from '../src/utils/busMotion';
 import { shiftLeftItsOrg } from '../src/utils/shiftOrg';
 
 type LocationContextType = {
@@ -55,9 +55,7 @@ const LocationContext = createContext<LocationContextType>({
   endBreak: async () => {},
 });
 
-// A parked bus stops producing GPS callbacks (distanceInterval), so re-send the
-// last position at least this often to keep riders' freshness window satisfied.
-const HEARTBEAT_INTERVAL_MS = 15 * 1000;
+// How often to check whether a heartbeat write is due (see shouldSendHeartbeat).
 const HEARTBEAT_CHECK_MS = 5 * 1000;
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // auto-stop after 15 min of no GPS movement
 const INACTIVITY_CHECK_MS = 60 * 1000;         // check once per minute
@@ -651,8 +649,9 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     }
   };
 
-  // Heartbeat: while sharing, re-send the last position if nothing has been
-  // written recently. Doesn't touch lastActivityAt, so the inactivity auto-stop
+  // Heartbeat: while sharing, send the newest position if the write interval
+  // held it back and the bus has since stopped, and re-send it if nothing has
+  // been written recently. Doesn't touch lastActivityAt, so the inactivity auto-stop
   // still fires for a bus that genuinely hasn't moved in 15 min. writeBusDoc
   // skips while on break, so this never clears onBreak.
   useEffect(() => {
@@ -660,12 +659,16 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
 
     const interval = setInterval(async () => {
       const uid = currentUid.current;
-      const coords = lastWrittenCoords.current;
+      const coords = smoothedCoords.current;
       if (!uid || !coords) return;
-      if (Date.now() - lastWrittenAt.current < HEARTBEAT_INTERVAL_MS) return;
+      const now = Date.now();
+      const hasUnsentFix = coords !== lastWrittenCoords.current;
+      if (!shouldSendHeartbeat(now, lastWrittenAt.current, hasUnsentFix)) return;
+      // Claim the slot before awaiting, as in the GPS callback.
+      lastWrittenAt.current = now;
+      lastWrittenCoords.current = coords;
       try {
         await writeBusDoc(uid, coords);
-        lastWrittenAt.current = Date.now();
       } catch (err) {
         console.error('Heartbeat write failed:', err);
       }
