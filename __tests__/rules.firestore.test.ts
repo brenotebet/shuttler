@@ -31,7 +31,7 @@ function as(
 }
 
 function stopRequest(studentUid: string, orgId: string) {
-  return { studentUid, orgId, stopId: 'stop1', status: 'pending' };
+  return { studentUid, orgId, stopId: 'stop1', status: 'pending', createdAt: serverTimestamp() };
 }
 
 beforeAll(async () => {
@@ -195,6 +195,37 @@ describe('email org', () => {
   it('only members can create stop requests', async () => {
     await assertSucceeds(addDoc(collection(as('student'), 'orgs/emailOrg/stopRequests'), stopRequest('student', 'emailOrg')));
     await assertFails(addDoc(collection(as('stranger'), 'orgs/emailOrg/stopRequests'), stopRequest('stranger', 'emailOrg')));
+  });
+
+  it("creates a stop request with exactly what the app writes", async () => {
+    await assertSucceeds(addDoc(collection(as('student'), 'orgs/emailOrg/stopRequests'), {
+      ...stopRequest('student', 'emailOrg'),
+      studentEmail: 'student@school.edu',
+      childName: null,
+      childGrade: null,
+      stop: { id: 'stop1', name: 'Library', latitude: 38.6, longitude: -89.8 },
+      driverUid: null,
+      routeId: null,
+      expiresAtMs: Date.now() + 15 * 60_000,
+    }));
+  });
+
+  it("cannot backdate or future-date a stop request's createdAt", async () => {
+    const create = (createdAt: unknown) =>
+      addDoc(collection(as('student'), 'orgs/emailOrg/stopRequests'), { ...stopRequest('student', 'emailOrg'), createdAt });
+    await assertFails(create(Timestamp.fromMillis(Date.now() + 365 * 86_400_000)));
+    await assertFails(create(Timestamp.fromMillis(Date.now() - 30 * 86_400_000)));
+    const { createdAt: _omit, ...withoutCreatedAt } = stopRequest('student', 'emailOrg');
+    await assertFails(addDoc(collection(as('student'), 'orgs/emailOrg/stopRequests'), withoutCreatedAt));
+  });
+
+  it('cannot create a stop request that never expires', async () => {
+    const create = (expiresAtMs: unknown) =>
+      addDoc(collection(as('student'), 'orgs/emailOrg/stopRequests'), { ...stopRequest('student', 'emailOrg'), expiresAtMs });
+    await assertFails(create(9e15));
+    await assertFails(create('never'));
+    // A phone clock running an hour fast still works.
+    await assertSucceeds(create(Date.now() + 75 * 60_000));
   });
 
   it('only members can write their public profile', async () => {
