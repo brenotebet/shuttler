@@ -49,6 +49,7 @@ import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
 import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
 import { PublicMapFeed, type PublicMapSource } from './publicMapFeed';
+import { publicOrgFields } from './publicOrg';
 import { buildOrgReport, isUnconfirmedDriveBy, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
@@ -633,18 +634,10 @@ app.get('/health', (_req: Request, res: Response) => {
 
 // ---- Public org listing ----
 
-/**
- * An org doc minus fields clients must never see. The join code is stripped
- * too: these endpoints are public, and the code is what keeps an unlisted org
- * from being found (admins get it from GET /orgs/:orgId/join-code).
- */
-function publicOrgFields(data: admin.firestore.DocumentData): Record<string, any> {
-  const {
-    samlConfig: _saml, stripeCustomerId: _sc, stripeSubscriptionId: _ss, dataAddonSubscriptionId: _das,
-    adminUids: _au, founderEmail: _fe, ownerUid: _ou, joinCode: _jc, ...safe
-  } = data;
-  return safe;
-}
+// The org endpoints below need no sign-in, so they return only the fields in
+// backend/publicOrg.ts (an allowlist). The join code is never among them: it
+// is what keeps an unlisted org from being found (admins get it from
+// GET /orgs/:orgId/join-code).
 
 app.get('/orgs', async (_req: Request, res: Response) => {
   try {
