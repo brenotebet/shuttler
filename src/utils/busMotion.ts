@@ -63,6 +63,19 @@ export function shortestAngleDelta(from: number, to: number): number {
 }
 
 /**
+ * Rotation (degrees, not wrapped to 0–360) to draw `heading` at, continuing
+ * from the rotation drawn last. For markers whose turn is eased by a CSS
+ * transition (the public web map): the transition interpolates the raw
+ * angle, so going from rotate(350deg) to rotate(10deg) spun the arrow 340°
+ * backwards whenever a bus's heading crossed north, about once a lap on a loop
+ * route. Here 350 → 10 becomes 350 → 370, a 20° turn.
+ */
+export function continuousRotation(prevRotation: number | null, heading: number): number {
+  if (prevRotation === null) return heading;
+  return prevRotation + shortestAngleDelta(prevRotation, heading);
+}
+
+/**
  * Heading for the marker after a position update.
  * - Parked or GPS jitter (moved < HEADING_MIN_MOVE_M): keep the old heading,
  *   instead of the old behavior of snapping to 0° (north).

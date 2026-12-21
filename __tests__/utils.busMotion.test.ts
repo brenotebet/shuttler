@@ -2,6 +2,7 @@ import {
   nextHeading,
   glideDurationMs,
   shortestAngleDelta,
+  continuousRotation,
   DEFAULT_GLIDE_MS,
   shouldJumpToPosition,
   shouldWriteBusPosition,
@@ -22,6 +23,27 @@ describe('shortestAngleDelta', () => {
     expect(shortestAngleDelta(350, 10)).toBe(20);
     expect(shortestAngleDelta(10, 350)).toBe(-20);
     expect(shortestAngleDelta(0, 180)).toBe(180);
+  });
+});
+
+describe('continuousRotation', () => {
+  it('starts at the heading', () => {
+    expect(continuousRotation(null, 270)).toBe(270);
+  });
+
+  it('turns the short way across north instead of spinning back', () => {
+    expect(continuousRotation(350, 10)).toBe(370);
+    expect(continuousRotation(10, 350)).toBe(-10);
+  });
+
+  it('keeps turning the short way after laps', () => {
+    // Two laps clockwise: 720 + 350, then on past north.
+    expect(continuousRotation(1070, 15)).toBe(1095);
+    expect(continuousRotation(-370, 340)).toBe(-380);
+  });
+
+  it('does not move when the heading is unchanged', () => {
+    expect(continuousRotation(370, 10)).toBe(370);
   });
 });
 
