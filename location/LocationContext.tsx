@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   addDoc,
   collection,
@@ -29,6 +30,7 @@ import { showAlert } from '../src/utils/alerts';
 import { ONLINE_BUS_STALE_SECONDS } from '../src/constants/stops';
 import { shouldWriteBusPosition } from '../src/utils/busMotion';
 import { shiftLeftItsOrg } from '../src/utils/shiftOrg';
+import { shouldStopForInactivity } from '../src/utils/shiftInactivity';
 
 type LocationContextType = {
   isSharing: boolean;
@@ -59,8 +61,8 @@ const LocationContext = createContext<LocationContextType>({
 // last position at least this often to keep riders' freshness window satisfied.
 const HEARTBEAT_INTERVAL_MS = 15 * 1000;
 const HEARTBEAT_CHECK_MS = 5 * 1000;
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // auto-stop after 15 min of no GPS movement
-const INACTIVITY_CHECK_MS = 60 * 1000;         // check once per minute
+const INACTIVITY_CHECK_MS = 60 * 1000; // check for the inactivity auto-stop once per minute
+const KEEP_AWAKE_TAG = 'driver-shift';
 
 // Ignore GPS readings with accuracy worse than this (meters)
 const GPS_ACCURACY_MAX_M = 80;
@@ -224,9 +226,9 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
   const [breaksTakenThisShift, setBreaksTakenThisShift] = useState(0);
   const breakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPausedRef = useRef(false);
-  // "Location Still On" reminder fires at most once per shift — one per
+  // "Your Bus Is Paused" reminder fires at most once per shift — one per
   // backgrounding is noise for a driver who checks their phone often.
-  const notifiedStillOnRef = useRef(false);
+  const notifiedPausedRef = useRef(false);
   // Keep a stable ref to org.routes so the inactivity-check effect doesn't restart
   // its interval on every org snapshot (org?.routes is a new array reference each time).
   const orgRoutesRef = useRef(org?.routes ?? []);
@@ -236,11 +238,11 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
   const orgTimezoneRef = useRef(org?.timezone);
   orgTimezoneRef.current = org?.timezone;
 
-  const notifyStillOn = () => {
+  const notifyPaused = () => {
     Notifications.scheduleNotificationAsync({
       content: {
-        title: 'Location Still On',
-        body: "Location sharing is active. If you're done with your shift, please stop sharing before closing the app.",
+        title: 'Your Bus Is Paused',
+        body: 'Riders stop seeing your bus while Shuttler is closed or your phone is locked. Reopen Shuttler to keep sharing, or to end your shift.',
       },
       trigger: null,
     });
@@ -344,17 +346,28 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgId, isSharing]);
 
+  // Keep the screen on for the whole shift. watchPositionAsync only delivers
+  // fixes while the app is in the foreground (iOS and Android), so when the
+  // phone auto-locks, the bus stops updating and drops off the rider map.
+  useEffect(() => {
+    if (!isSharing) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch((err) => console.warn('Keep awake failed:', err));
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [isSharing]);
+
   // ✅ AppState reminder only: do NOT force driver offline when app backgrounds.
   // Drivers should only go offline when they explicitly stop sharing, or after stale startup reconciliation.
   useEffect(() => {
     const onChange = (state: string) => {
       if (state === 'active' || state === 'inactive') return;
       if (!isSharing) return;
-      if (notifiedStillOnRef.current) return;
+      if (notifiedPausedRef.current) return;
 
-      // Keep warning UX, but preserve sharing state. Once per shift is enough.
-      notifiedStillOnRef.current = true;
-      notifyStillOn();
+      // Warn, but preserve sharing state. Once per shift is enough.
+      notifiedPausedRef.current = true;
+      notifyPaused();
     };
 
     const sub = AppState.addEventListener('change', onChange);
@@ -365,7 +378,7 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
       // Provider unmount cleanup (best-effort)
       const uid = currentUid.current;
       if (uid && isSharing) {
-        notifyStillOn();
+        notifyPaused();
         markOffline(uid).catch(() => {});
       }
     };
@@ -468,7 +481,7 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     }
 
     lastActivityAt.current = Date.now();
-    notifiedStillOnRef.current = false;
+    notifiedPausedRef.current = false;
 
     watchSub.current = await Location.watchPositionAsync(
       {
@@ -639,6 +652,8 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     const uid = currentUid.current;
     if (breakTimerRef.current) { clearTimeout(breakTimerRef.current); breakTimerRef.current = null; }
     isPausedRef.current = false;
+    // The break wasn't inactivity: give the driver the full timeout to get going.
+    lastActivityAt.current = Date.now();
     setIsOnBreak(false);
     setBreakEndsAt(null);
 
@@ -681,7 +696,7 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
 
     const interval = setInterval(async () => {
       // Inactivity check
-      if (Date.now() - lastActivityAt.current >= INACTIVITY_TIMEOUT_MS) {
+      if (shouldStopForInactivity(Date.now(), lastActivityAt.current, isPausedRef.current)) {
         Notifications.scheduleNotificationAsync({
           content: {
             title: 'Location Sharing Stopped',
