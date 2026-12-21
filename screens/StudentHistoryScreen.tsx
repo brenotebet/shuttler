@@ -105,7 +105,7 @@ export default function StudentHistoryScreen() {
           return (
             <View style={[styles.card, isCancelled && styles.cardCancelled]}>
               <View style={styles.cardHeader}>
-                <View style={[styles.cardIconWrap, isCancelled && styles.cardIconWrapCancelled]}>
+                <View style={[styles.cardIconWrap, { backgroundColor: `${primaryColor}14` }, isCancelled && styles.cardIconWrapCancelled]}>
                   <Icon
                     name={isCancelled ? 'cancel' : 'place'}
                     size={18}
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f0f4ff',
+    backgroundColor: GRAY_100, // tinted with the org color inline
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.item,
