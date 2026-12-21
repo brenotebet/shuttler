@@ -3,6 +3,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Text } from '../../components/Text';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { borderRadius } from '../styles/common';
+import { DANGER_BG, DANGER_BORDER, DANGER_DARK } from '../constants/theme';
 
 interface Props {
   message: string | null;
@@ -14,11 +15,11 @@ export default function ErrorBanner({ message, onDismiss, style }: Props) {
   if (!message) return null;
   return (
     <View style={[styles.banner, style]}>
-      <Icon name="error-outline" size={18} color="#991b1b" style={styles.icon} />
+      <Icon name="error-outline" size={18} color={DANGER_DARK} style={styles.icon} />
       <Text style={styles.text}>{message}</Text>
       {onDismiss && (
         <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}>
-          <Icon name="close" size={18} color="#991b1b" />
+          <Icon name="close" size={18} color={DANGER_DARK} />
         </TouchableOpacity>
       )}
     </View>
@@ -30,9 +31,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: '#fef2f2',
+    backgroundColor: DANGER_BG,
     borderWidth: 1,
-    borderColor: '#fecaca',
+    borderColor: DANGER_BORDER,
     borderRadius: borderRadius.md,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -44,7 +45,7 @@ const styles = StyleSheet.create({
   text: {
     flex: 1,
     fontSize: 14,
-    color: '#991b1b',
+    color: DANGER_DARK,
     lineHeight: 20,
   },
 });

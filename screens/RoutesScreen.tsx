@@ -41,6 +41,9 @@ import {
   GRAY_500,
   GRAY_700,
   GRAY_900,
+  SUCCESS_COLOR,
+  SUCCESS_DARK,
+  WARNING_TEXT,
 } from '../src/constants/theme';
 
 const DAY_KEYS: (keyof WeekSchedule)[] = [
@@ -242,7 +245,7 @@ export default function RoutesScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                 >
-                  <View style={[styles.chipDot, { backgroundColor: running ? '#22c55e' : GRAY_300 }]} />
+                  <View style={[styles.chipDot, { backgroundColor: running ? SUCCESS_COLOR : GRAY_300 }]} />
                   <Text style={[styles.chipText, active && { color: WHITE }]}>{r.name}</Text>
                 </TouchableOpacity>
               );
@@ -256,8 +259,8 @@ export default function RoutesScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.routeName}>{selectedRoute.name}</Text>
               <View style={styles.statusRow}>
-                <View style={[styles.statusDot, { backgroundColor: open ? '#22c55e' : GRAY_300 }]} />
-                <Text style={[styles.statusText, open && { color: '#15803d' }]}>
+                <View style={[styles.statusDot, { backgroundColor: open ? SUCCESS_COLOR : GRAY_300 }]} />
+                <Text style={[styles.statusText, open && { color: SUCCESS_DARK }]}>
                   {open ? 'Running' : 'Not running'} · {statusText}
                 </Text>
               </View>
@@ -339,7 +342,7 @@ export default function RoutesScreen() {
                   {atCount > 0 ? (
                     <Text style={[styles.timelineTag, { color: primaryColor }]}>Bus here now</Text>
                   ) : towardCount > 0 ? (
-                    <Text style={[styles.timelineTag, { color: '#b45309' }]}>Bus on the way</Text>
+                    <Text style={[styles.timelineTag, { color: WARNING_TEXT }]}>Bus on the way</Text>
                   ) : isLast && routeStops.length > 1 ? (
                     <Text style={styles.timelineHint}>Then back to {routeStops[0].name}</Text>
                   ) : null}

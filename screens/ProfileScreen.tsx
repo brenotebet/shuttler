@@ -33,6 +33,13 @@ import {
   GRAY_500,
   GRAY_700,
   GRAY_900,
+  DANGER_BG,
+  DANGER_BORDER,
+  SUCCESS_BG,
+  WARNING_BG,
+  WARNING_BG_STRONG,
+  WARNING_BORDER,
+  WARNING_DARK,
 } from '../src/constants/theme';
 
 function getInitials(name: string | null, email: string | null): string {
@@ -258,7 +265,7 @@ export default function ProfileScreen() {
         {/* Completion banner */}
         {showBanner && (
           <View style={styles.completionBanner}>
-            <Icon name="info-outline" size={16} color="#92400e" />
+            <Icon name="info-outline" size={16} color={WARNING_DARK} />
             <Text style={styles.completionBannerText}>
               Complete your profile — add your {profileStatus.missingFields.filter((f) => f !== 'Child Profile').join(' and ')}.
             </Text>
@@ -320,7 +327,7 @@ export default function ProfileScreen() {
               </View>
             ) : !phoneVerified && phone.trim() && !editingPhone ? (
               <View style={styles.unverifiedChip}>
-                <Icon name="info-outline" size={12} color="#92400e" />
+                <Icon name="info-outline" size={12} color={WARNING_DARK} />
                 <Text style={styles.unverifiedChipText}>Not verified</Text>
               </View>
             ) : null}
@@ -509,17 +516,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: '#fef3c7',
+    backgroundColor: WARNING_BG_STRONG,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: '#fcd34d',
+    borderColor: WARNING_BORDER,
     padding: 12,
     marginBottom: 14,
   },
   completionBannerText: {
     flex: 1,
     fontSize: 13,
-    color: '#92400e',
+    color: WARNING_DARK,
     lineHeight: 18,
   },
   card: {
@@ -532,11 +539,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   cardIncomplete: {
-    borderColor: '#fcd34d',
+    borderColor: WARNING_BORDER,
   },
   dangerCard: {
-    borderColor: '#fecaca',
-    backgroundColor: '#fef2f2',
+    borderColor: DANGER_BORDER,
+    backgroundColor: DANGER_BG,
   },
   dangerHint: {
     fontSize: 13,
@@ -575,7 +582,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#dcfce7',
+    backgroundColor: SUCCESS_BG,
     borderRadius: borderRadius.sm,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -589,7 +596,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#fef3c7',
+    backgroundColor: WARNING_BG_STRONG,
     borderRadius: borderRadius.sm,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -597,7 +604,7 @@ const styles = StyleSheet.create({
   unverifiedChipText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#92400e',
+    color: WARNING_DARK,
   },
   verifyBtn: {
     flexDirection: 'row',
@@ -684,8 +691,8 @@ const styles = StyleSheet.create({
   },
   changePhoneNote: {
     fontSize: 12,
-    color: '#92400e',
-    backgroundColor: '#fffbeb',
+    color: WARNING_DARK,
+    backgroundColor: WARNING_BG,
     borderRadius: borderRadius.sm,
     padding: 10,
     lineHeight: 17,

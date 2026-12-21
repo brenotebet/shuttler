@@ -17,6 +17,8 @@ import {
   GRAY_500,
   GRAY_700,
   GRAY_900,
+  WARNING_ACCENT,
+  WARNING_BG_STRONG,
 } from '../constants/theme';
 
 export const FEEDBACK_ENABLED_KEY = 'shuttler_feedback_enabled';
@@ -210,8 +212,8 @@ export default function PickupConfirmModal({
             </>
           ) : (
             <>
-              <View style={[styles.iconCircle, { backgroundColor: '#fef9c3' }]}>
-                <Icon name="star" size={38} color="#f59e0b" />
+              <View style={[styles.iconCircle, { backgroundColor: WARNING_BG_STRONG }]}>
+                <Icon name="star" size={38} color={WARNING_ACCENT} />
               </View>
 
               <Text style={styles.title}>Quick feedback</Text>
@@ -231,7 +233,7 @@ export default function PickupConfirmModal({
                       <Icon
                         name={selectedRating !== null && n <= selectedRating ? 'star' : 'star-border'}
                         size={38}
-                        color={selectedRating !== null && n <= selectedRating ? '#f59e0b' : GRAY_300}
+                        color={selectedRating !== null && n <= selectedRating ? WARNING_ACCENT : GRAY_300}
                       />
                     </TouchableOpacity>
                   ))}

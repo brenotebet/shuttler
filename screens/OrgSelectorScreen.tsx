@@ -22,6 +22,7 @@ import {
   GRAY_400,
   GRAY_500,
   GRAY_900,
+  DANGER_COLOR,
 } from '../src/constants/theme';
 import { borderRadius, cardShadow, spacing } from '../src/styles/common';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -376,7 +377,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   codeBtnText: { color: WHITE, fontSize: 15, fontWeight: '700' },
-  codeError: { fontSize: 13, color: '#b91c1c' },
+  codeError: { fontSize: 13, color: DANGER_COLOR },
   codeCancel: { fontSize: 13, color: GRAY_500, alignSelf: 'flex-start' },
   searchInput: {
     flex: 1,

@@ -51,6 +51,11 @@ import {
   GRAY_600,
   GRAY_700,
   GRAY_900,
+  SUCCESS_BG_SUBTLE,
+  WARNING_BG_STRONG,
+  WARNING_BORDER,
+  WARNING_COLOR,
+  WARNING_TEXT,
 } from '../src/constants/theme';
 import { useOrgTheme } from '../src/org/useOrgTheme';
 import { STUDENT_REQUEST_TTL_MS, FRESHNESS_WINDOW_SECONDS, STALE_WINDOW_SECONDS } from '../src/constants/stops';
@@ -1284,7 +1289,7 @@ export default function DriverScreen() {
             )}
             {needsRouteChoice && (
               <Text style={[styles.headerSubtitle, styles.headerSubtitleWarn]}>
-                <Icon name="route" size={12} color="#b45309" /> {routeLocked ? 'No route assigned yet' : isSharing ? 'Pick the route you\'re driving' : 'Choose your route to go online'}
+                <Icon name="route" size={12} color={WARNING_TEXT} /> {routeLocked ? 'No route assigned yet' : isSharing ? 'Pick the route you\'re driving' : 'Choose your route to go online'}
               </Text>
             )}
           </View>
@@ -1437,7 +1442,7 @@ export default function DriverScreen() {
             {isOnBreak ? (
               <>
                 <View style={styles.breakBadge}>
-                  <Icon name="free-breakfast" size={14} color="#b45309" />
+                  <Icon name="free-breakfast" size={14} color={WARNING_TEXT} />
                   <Text style={styles.breakBadgeText}>On Break {breakCountdown ? `· ${breakCountdown}` : ''}</Text>
                 </View>
                 <TouchableOpacity style={[styles.endBreakButton, { borderColor: primaryColor }]} onPress={endBreak}>
@@ -1459,7 +1464,7 @@ export default function DriverScreen() {
             <Text style={styles.occupancyLabel}>Seats</Text>
             {([
               { value: 'open', label: 'Available', color: PRIMARY_COLOR },
-              { value: 'filling', label: 'Filling up', color: '#d97706' },
+              { value: 'filling', label: 'Filling up', color: WARNING_COLOR },
               { value: 'full', label: 'Full', color: DANGER_COLOR },
             ] as const).map((opt) => {
               const selected = occupancy === opt.value;
@@ -1897,7 +1902,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 22, fontWeight: '700', color: GRAY_900 },
   headerSubtitle: { fontSize: 12, color: GRAY_500, marginTop: 2 },
-  headerSubtitleWarn: { color: '#b45309', fontWeight: '600' },
+  headerSubtitleWarn: { color: WARNING_TEXT, fontWeight: '600' },
   scrollContent: {
     paddingHorizontal: 14,
     gap: 12,
@@ -2009,7 +2014,7 @@ const styles = StyleSheet.create({
     borderBottomColor: GRAY_200,
   },
   routeCurrent: { backgroundColor: '#e9f5ff' },
-  routeNext: { backgroundColor: '#f2fbf2' },
+  routeNext: { backgroundColor: SUCCESS_BG_SUBTLE },
   routeName: { fontSize: 14, fontWeight: '600', color: GRAY_900 },
   routeHint: { fontSize: 12, color: GRAY_600, marginTop: 2 },
   routeRowRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -2153,9 +2158,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#fef3c7',
+    backgroundColor: WARNING_BG_STRONG,
     borderWidth: 1,
-    borderColor: '#fcd34d',
+    borderColor: WARNING_BORDER,
     borderRadius: borderRadius.xl,
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -2163,7 +2168,7 @@ const styles = StyleSheet.create({
   breakBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#b45309',
+    color: WARNING_TEXT,
   },
   endBreakButton: {
     paddingHorizontal: 14,
