@@ -50,6 +50,7 @@ import { reinstateRejection } from './orgReview';
 import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
 import { PublicMapFeed, type PublicMapSource } from './publicMapFeed';
 import { publicOrgFields } from './publicOrg';
+import { expiredAnnouncementIds } from './announcements';
 import { buildOrgReport, isUnconfirmedDriveBy, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
@@ -4171,6 +4172,35 @@ app.post('/notifications/stop-completed', requireAuth, async (req: Request, res:
 
 const ANNOUNCEMENT_SEVERITIES = ['info', 'warning', 'alert'] as const;
 
+/**
+ * Sets active: false on the org's alerts whose expiresAt has passed, so
+ * riders' `active == true` listeners stop downloading them (see
+ * backend/announcements.ts). Runs whenever an alert is posted or cleared,
+ * which keeps the set small without a timer. Best-effort: never fails the
+ * request that triggered it.
+ */
+async function deactivateExpiredAnnouncements(orgId: string): Promise<void> {
+  try {
+    const col = admin.firestore().collection('orgs').doc(orgId).collection('announcements');
+    const snap = await col.where('active', '==', true).get();
+    const ids = expiredAnnouncementIds(snap.docs.map((d) => ({ id: d.id, data: d.data() })), Date.now());
+    // A batch holds at most 500 writes.
+    for (let i = 0; i < ids.length; i += 500) {
+      const batch = admin.firestore().batch();
+      ids.slice(i, i + 500).forEach((id) => {
+        batch.update(col.doc(id), {
+          active: false,
+          deactivatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          deactivatedReason: 'expired',
+        });
+      });
+      await batch.commit();
+    }
+  } catch (e) {
+    console.error('[announcements] expiry sweep error:', e);
+  }
+}
+
 /** POST /announcements
  *  Admin or driver broadcasts a service alert (delay, detour, notice) to their org.
  *  Writes the announcement doc and fans out a push to members who haven't
@@ -4232,6 +4262,7 @@ app.post('/announcements', requireAuth, async (req: Request, res: Response) => {
         createdByName: memberDoc.data()?.displayName ?? memberDoc.data()?.email ?? null,
         expiresAt,
       });
+    void deactivateExpiredAnnouncements(orgId);
 
     // Fan out to all org members (except the author) who haven't opted out.
     const usersSnap = await admin.firestore()
@@ -4284,6 +4315,7 @@ app.post('/announcements/:id/deactivate', requireAuth, async (req: Request, res:
       deactivatedAt: admin.firestore.FieldValue.serverTimestamp(),
       deactivatedBy: uid,
     });
+    void deactivateExpiredAnnouncements(orgId);
     return res.json({ ok: true });
   } catch (e) {
     console.error('[announcements] deactivate error:', e);
