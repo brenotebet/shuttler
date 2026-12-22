@@ -45,6 +45,7 @@ import {
   vehicleCap,
 } from './billingPolicy';
 import { shouldNotifyOfStopRequest } from './requestRouting';
+import { createRateLimiter } from './rateLimiter';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
 import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
@@ -261,20 +262,7 @@ async function consumeHandoffToken(token: string): Promise<HandoffTokenPayload |
 }
 
 // ---------- Rate limiters ----------
-
-function createRateLimiter(windowMs: number, max: number) {
-  const map = new Map<string, { count: number; windowStart: number }>();
-  return function check(ip: string): boolean {
-    const now = Date.now();
-    const entry = map.get(ip);
-    if (!entry || now - entry.windowStart > windowMs) {
-      map.set(ip, { count: 1, windowStart: now });
-      return false;
-    }
-    entry.count += 1;
-    return entry.count > max;
-  };
-}
+// See backend/rateLimiter.ts.
 
 const exchangeLimit = createRateLimiter(60_000, 10);
 const samlTestVerifyLimit = createRateLimiter(60_000, 10);
