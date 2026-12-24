@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getOrgReport, type OrgReport as Report, type OrgSummary } from '../api';
+import { createRequestTracker } from '../latestRequest';
 
 // Date-range report for one org, built for check-in meetings with its admins:
 // pick a day or range, review the numbers, then print / save as PDF or copy a
@@ -167,15 +168,22 @@ export default function OrgReport({ org }: { org: OrgSummary }) {
   const [copied, setCopied] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
 
+  // Changing the dates or picking presets quickly sends overlapping requests,
+  // and a longer range can answer after a shorter one. Only the newest
+  // request's report, error and loading state are applied (see latestRequest.ts).
+  const requests = useRef(createRequestTracker());
+
   const load = useCallback(async (f: string, t: string) => {
+    const isLatest = requests.current.start();
     setLoading(true);
     setError('');
     try {
-      setReport(await getOrgReport(org.orgId, f, t, TZ));
+      const next = await getOrgReport(org.orgId, f, t, TZ);
+      if (isLatest()) setReport(next);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load report');
+      if (isLatest()) setError(e?.message ?? 'Failed to load report');
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   }, [org.orgId]);
 

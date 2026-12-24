@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   listOrgs,
   getOrgUsers,
@@ -10,6 +10,7 @@ import {
   type UserSearchResult,
 } from '../api';
 import RefreshButton from './RefreshButton';
+import { createRequestTracker } from '../latestRequest';
 
 const ROLE_COLORS: Record<string, string> = {
   student: 'bg-blue-100 text-blue-700',
@@ -158,6 +159,9 @@ export default function UsersTab() {
   const [orgs, setOrgs] = useState<OrgSummary[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState('');
   const [members, setMembers] = useState<OrgMember[]>([]);
+  // The org `members` was loaded for. It lags `selectedOrgId` while a switch is
+  // loading, and member rows act on this org, never on one they weren't read from.
+  const [membersOrgId, setMembersOrgId] = useState('');
   const [orgsLoading, setOrgsLoading] = useState(true);
   const [membersLoading, setMembersLoading] = useState(false);
   const [error, setError] = useState('');
@@ -177,22 +181,32 @@ export default function UsersTab() {
 
   useEffect(() => { loadOrgs(); }, [loadOrgs]);
 
+  // Switching orgs quickly sends overlapping requests, and a big org's list can
+  // answer after a small one's. Only the newest request is applied.
+  const memberRequests = useRef(createRequestTracker());
+
   const loadMembers = useCallback(async () => {
-    if (!selectedOrgId) { setMembers([]); return; }
+    const isLatest = memberRequests.current.start();
+    if (!selectedOrgId) { setMembers([]); setMembersOrgId(''); setMembersLoading(false); return; }
     setMembersLoading(true);
     setError('');
     try {
-      setMembers(await getOrgUsers(selectedOrgId));
+      const next = await getOrgUsers(selectedOrgId);
+      if (!isLatest()) return;
+      setMembers(next);
+      setMembersOrgId(selectedOrgId);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load users');
+      if (isLatest()) setError(e?.message ?? 'Failed to load users');
     } finally {
-      setMembersLoading(false);
+      if (isLatest()) setMembersLoading(false);
     }
   }, [selectedOrgId]);
 
   useEffect(() => { loadMembers(); }, [loadMembers]);
 
   const selectedOrg = orgs.find((o) => o.orgId === selectedOrgId);
+  // Hide the previous org's members until the selected org's list arrives.
+  const shownMembers = membersOrgId === selectedOrgId ? members : [];
 
   return (
     <>
@@ -218,20 +232,20 @@ export default function UsersTab() {
             <option key={o.orgId} value={o.orgId}>{o.name ?? o.orgId}</option>
           ))}
         </select>
-        {selectedOrg && <span className="text-xs text-gray-400">{members.length} members</span>}
+        {selectedOrg && membersOrgId === selectedOrgId && <span className="text-xs text-gray-400">{shownMembers.length} members</span>}
       </div>
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-6 text-sm text-red-700">{error}</div>
       )}
 
-      {!membersLoading && selectedOrgId && members.length === 0 && !error && (
+      {!membersLoading && selectedOrgId && shownMembers.length === 0 && !error && (
         <div className="text-center py-20 text-gray-400">
           <p className="font-medium">No members in this org yet</p>
         </div>
       )}
 
-      {members.length > 0 && (
+      {shownMembers.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
           <table className="w-full text-sm">
             <thead>
@@ -242,8 +256,8 @@ export default function UsersTab() {
               </tr>
             </thead>
             <tbody>
-              {members.map((m) => (
-                <MemberRow key={m.uid} orgId={selectedOrgId} member={m} onChanged={loadMembers} />
+              {shownMembers.map((m) => (
+                <MemberRow key={m.uid} orgId={membersOrgId} member={m} onChanged={loadMembers} />
               ))}
             </tbody>
           </table>
