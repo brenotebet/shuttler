@@ -91,7 +91,7 @@ import { loadChildProfiles, type ChildProfile } from './ParentChildLinkScreen';
 import { reconcileSelectedChild } from '../src/utils/childSelection';
 import { isRouteActive, getNextOpenText, getTodayScheduleText, getRunsUntilText } from '../src/utils/scheduleUtils';
 import { getBusProgress, AT_STOP_METERS } from '../src/utils/busRoute';
-import { nextHeading, glideDurationMs, shouldJumpToPosition } from '../src/utils/busMotion';
+import { nextHeading, glideDurationMs, shouldJumpToPosition, drawnHeading } from '../src/utils/busMotion';
 import { pickRideBusId } from '../src/utils/rideBus';
 import {
   cameraFollowTarget,
@@ -1331,10 +1331,13 @@ export default function MapScreen() {
           };
         } = {};
 
-        // Track whether any bus actually moved so we only bump marker tracks
-        // when native view updates are needed (heading/position change).
-        // With multiple buses updating at ~5s intervals, an unconditional bump
-        // would keep forceBusTracks=true almost continuously.
+        // Track whether any bus's drawn icon changed (a bus came or went, or
+        // its heading moved to a new drawnHeading step), so we only bump marker
+        // tracks when the snapshot needs redrawing. A position change alone
+        // doesn't: the coordinate is set natively without a redraw. With
+        // several buses writing every few seconds, bumping on every move kept
+        // forceBusTracks=true most of the time (re-rasterizing every bus every
+        // 40 ms on Android).
         let anyBusMoved = visibleBuses.length !== Object.keys(lastCoords.current).length;
 
         visibleBuses.forEach((bus: any) => {
@@ -1364,7 +1367,7 @@ export default function MapScreen() {
           if (jump) headingKnown.current.delete(id);
           else if (computed !== null) headingKnown.current.add(id);
           const heading = computed ?? 0;
-          if (!anyBusMoved && prev && (positionChanged || heading !== prevHeading)) anyBusMoved = true;
+          if (!anyBusMoved && prev && drawnHeading(heading) !== drawnHeading(prevHeading ?? 0)) anyBusMoved = true;
           headings.current[id] = heading;
 
           // Glide over the real time since this bus's last update so it
@@ -2965,7 +2968,8 @@ const handleConfirmSheetConfirm = async () => {
                   )}
                 </View>
                 <View style={styles.busIconWrap}>
-                  <BusIcon color={busColor} heading={loc.heading} />
+                  {/* Drawn in steps, so a tiny turn doesn't need a redraw (see drawnHeading). */}
+                  <BusIcon color={busColor} heading={drawnHeading(loc.heading)} />
                   {/* Count for overlapping buses — always mounted, shown via opacity. */}
                   <View style={[styles.busCountBadge, { backgroundColor: primaryColor, opacity: groupCount > 1 ? 1 : 0 }]}>
                     <Text style={styles.busCountBadgeText}>{groupCount > 1 ? groupCount : ''}</Text>
