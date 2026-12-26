@@ -45,6 +45,7 @@ import {
   vehicleCap,
 } from './billingPolicy';
 import { shouldNotifyOfStopRequest } from './requestRouting';
+import { buildExpoPushBatches, countTicketErrors, type ExpoPushOptions } from './expoPush';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
 import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
@@ -3764,23 +3765,10 @@ async function sendExpoPushNotifications(
   data?: Record<string, string>,
   // Custom sound file (iOS) and channel (Android, where the channel sets the
   // sound). App builds without them fall back to the default sound/channel.
-  opts: { sound?: string; channelId?: string } = {},
+  opts: ExpoPushOptions = {},
 ): Promise<void> {
-  const valid = tokens.filter((t) => t && t.startsWith('ExponentPushToken['));
-  if (valid.length === 0) return;
-
-  const BATCH_SIZE = 100;
-  for (let i = 0; i < valid.length; i += BATCH_SIZE) {
-    const batch = valid.slice(i, i + BATCH_SIZE).map((to) => ({
-      to,
-      title,
-      body,
-      sound: opts.sound ?? 'default',
-      ...(opts.channelId ? { channelId: opts.channelId } : {}),
-      ...(data ? { data } : {}),
-    }));
-
-    await fetch('https://exp.host/--/api/v2/push/send', {
+  for (const batch of buildExpoPushBatches(tokens, title, body, data, opts)) {
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -3789,6 +3777,16 @@ async function sendExpoPushNotifications(
       },
       body: JSON.stringify(batch),
     });
+    // Log failures (error codes only, never tokens) so they show up in
+    // Railway logs instead of disappearing.
+    if (!res.ok) {
+      console.warn(`[push] Expo Push API returned HTTP ${res.status} for ${batch.length} message(s)`);
+      continue;
+    }
+    const errors = countTicketErrors(await res.json().catch(() => null));
+    if (Object.keys(errors).length > 0) {
+      console.warn('[push] Expo push ticket errors:', errors);
+    }
   }
 }
 
