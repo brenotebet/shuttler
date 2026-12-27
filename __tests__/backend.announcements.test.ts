@@ -4,6 +4,8 @@
 // Follows the repo convention of testing pure logic inlined from
 // backend/samlServer.ts and src/hooks/useAnnouncements.ts.
 
+import { expiredAnnouncementIds, isAnnouncementExpired } from '../backend/announcements';
+
 // --- Validation logic (mirrors POST /announcements) ---
 
 const ANNOUNCEMENT_SEVERITIES = ['info', 'warning', 'alert'] as const;
@@ -134,5 +136,50 @@ describe('announcement expiry filtering', () => {
       now,
     );
     expect(result.map((a) => a.id)).toEqual(['live', 'future']);
+  });
+});
+
+// --- Backend expiry sweep (backend/announcements.ts) ---
+
+// Stands in for a Firestore Timestamp, as the Admin SDK returns it.
+const ts = (ms: number) => ({ toMillis: () => ms });
+
+describe('isAnnouncementExpired', () => {
+  const now = 1_800_000_000_000;
+
+  it('never expires an alert posted "until cleared"', () => {
+    expect(isAnnouncementExpired({ expiresAt: null }, now)).toBe(false);
+    expect(isAnnouncementExpired({}, now)).toBe(false);
+  });
+
+  it('expires an alert at its expiresAt, matching the apps', () => {
+    expect(isAnnouncementExpired({ expiresAt: ts(now + 1) }, now)).toBe(false);
+    expect(isAnnouncementExpired({ expiresAt: ts(now) }, now)).toBe(true);
+    expect(isAnnouncementExpired({ expiresAt: ts(now - 60_000) }, now)).toBe(true);
+  });
+
+  it('ignores an expiresAt that is not a time', () => {
+    expect(isAnnouncementExpired({ expiresAt: 'soon' }, now)).toBe(false);
+  });
+});
+
+describe('expiredAnnouncementIds', () => {
+  const now = 1_800_000_000_000;
+
+  it('returns only active alerts whose expiry has passed', () => {
+    const ids = expiredAnnouncementIds(
+      [
+        { id: 'until-cleared', data: { active: true, expiresAt: null } },
+        { id: 'still-running', data: { active: true, expiresAt: ts(now + 60_000) } },
+        { id: 'expired', data: { active: true, expiresAt: ts(now - 60_000) } },
+        { id: 'already-cleared', data: { active: false, expiresAt: ts(now - 60_000) } },
+      ],
+      now,
+    );
+    expect(ids).toEqual(['expired']);
+  });
+
+  it('returns nothing for an empty org', () => {
+    expect(expiredAnnouncementIds([], now)).toEqual([]);
   });
 });
