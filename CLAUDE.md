@@ -80,7 +80,7 @@ shuttler/
 
 ### GPS / Real-time Tracking
 - No WebSocket server: the driver app (`location/LocationContext.tsx`) watches GPS with `expo-location` and writes its position to `orgs/{orgId}/buses/{uid}` in Firestore; rider apps subscribe with `onSnapshot`
-- Writes are rate-limited in `LocationContext` (`WRITE_MIN_INTERVAL_MS` / `WRITE_MIN_DISTANCE_M`), with a 15 s heartbeat while the bus is parked; rider-side markers glide between updates (`src/utils/busMotion.ts`). Every write is a billed Firestore write plus one read per listening rider, so watch write frequency
+- Writes are rate-limited by `shouldWriteBusPosition` in `src/utils/busMotion.ts`: at most one every `WRITE_MIN_INTERVAL_MS` (4 s), however far the bus moved. While the bus is parked, `LocationContext` sends a heartbeat (`HEARTBEAT_INTERVAL_MS`, 15 s), and when it stops it also sends the last fix the interval held back. Rider-side markers glide between updates (same file). Every write is a billed Firestore write plus one read per listening rider, so watch write frequency
 
 ---
 
@@ -122,8 +122,8 @@ cd web-map && npm run dev
 # Start mobile (Expo)
 npx expo start
 
-# Simulate moving buses
-npm run simulate
+# Simulate moving buses (needs serviceAccount.json at the root; writes each bus once a second at SPEED=1)
+ORG_ID=<orgId> npm run simulate
 ```
 
 ---
