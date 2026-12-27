@@ -1651,6 +1651,15 @@ app.post(
   },
 );
 
+// A parent's child profiles (names and grades) live in a subcollection under
+// their member doc. Firestore doesn't delete subcollections with their parent
+// doc, so removing or deleting a member must clear it explicitly; otherwise
+// the children's names outlive the parent's account. Run before the member doc
+// is deleted. A no-op for members with no children.
+async function deleteMemberChildren(orgRef: admin.firestore.DocumentReference, uid: string): Promise<void> {
+  await admin.firestore().recursiveDelete(orgRef.collection('users').doc(uid).collection('children'));
+}
+
 // ---- Admin: remove member from org ----
 
 app.delete(
@@ -1678,8 +1687,13 @@ app.delete(
       const [userSnap, pubSnap] = await Promise.all([userRef.get(), pubRef.get()]);
       if (!userSnap.exists) return res.status(404).json({ error: 'User not found in this org' });
 
+      await deleteMemberChildren(orgDoc.ref, uid);
       batch.delete(userRef);
       if (pubSnap.exists) batch.delete(pubRef);
+      // A driver removed mid-shift can't write their bus doc any more (no
+      // member doc), and nobody else clears it, so riders would see the bus
+      // frozen at its last fix. A no-op for riders, who have no bus doc.
+      batch.delete(orgDoc.ref.collection('buses').doc(uid));
       await batch.commit();
 
       return res.json({ uid, removed: true });
@@ -1883,6 +1897,8 @@ app.delete('/account', requireAuth, async (req: Request, res: Response) => {
         }
         await scrubBatch.commit();
       }
+
+      await deleteMemberChildren(orgRef, uid);
 
       const batch = admin.firestore().batch();
       batch.delete(orgRef.collection('users').doc(uid));
