@@ -197,13 +197,50 @@ async function step() {
 
 // ── Graceful shutdown ─────────────────────────────────────────────────────────
 
+// A bus counts as online for this long after its last write
+// (ONLINE_BUS_STALE_SECONDS in src/constants/stops.ts).
+const ONLINE_BUS_STALE_MS = 90 * 1000;
+
+// Real (not simulated) buses still online, mapped to the route each drives.
+async function loadRealOnlineBuses() {
+  const snap = await db.collection(`orgs/${ORG_ID}/buses`).get();
+  const now = Date.now();
+  const routeByBus = {};
+  snap.docs.forEach((d) => {
+    if (d.id.startsWith('sim-bus-')) return;
+    const data = d.data();
+    if (data.online !== true) return;
+    const tsMs = data.updatedAt?.toMillis?.() ?? data.lastSeen?.toMillis?.() ?? null;
+    if (tsMs === null || now - tsMs > ONLINE_BUS_STALE_MS) return;
+    routeByBus[d.id] = typeof data.routeId === 'string' ? data.routeId : null;
+  });
+  return routeByBus;
+}
+
+// Same rule as routeHasServingBus in src/utils/routeDisplay.ts: a request with
+// no route can be served by any bus, and a bus with no route serves any route.
+function routeHasServingBus(routeId, routeByBus) {
+  const ids = Object.keys(routeByBus);
+  if (!routeId) return ids.length > 0;
+  return ids.some((id) => !routeByBus[id] || routeByBus[id] === routeId);
+}
+
+// Cancel only the requests no real bus can still serve, like the driver app
+// does when a bus goes offline. Cancelling every open request would also
+// cancel real riders' requests if the simulator runs on an org with drivers
+// on shift.
 async function cancelPendingRequests() {
   const snap = await db.collection(`orgs/${ORG_ID}/stopRequests`)
     .where('status', 'in', ['pending', 'accepted'])
     .get();
   if (snap.empty) return;
+  const realBuses = await loadRealOnlineBuses();
+  const toCancel = snap.docs.filter((d) => !routeHasServingBus(d.data().routeId ?? null, realBuses));
+  const kept = snap.size - toCancel.length;
+  if (kept > 0) console.log(`Left ${kept} request(s) open for the real bus(es) still online.`);
+  if (toCancel.length === 0) return;
   const batch = db.batch();
-  snap.docs.forEach((d) => {
+  toCancel.forEach((d) => {
     batch.update(d.ref, {
       status: 'cancelled',
       cancelledAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -211,7 +248,7 @@ async function cancelPendingRequests() {
     });
   });
   await batch.commit();
-  console.log(`Cancelled ${snap.size} pending request(s).`);
+  console.log(`Cancelled ${toCancel.length} pending request(s).`);
 }
 
 async function shutdown() {
