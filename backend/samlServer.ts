@@ -45,7 +45,6 @@ import {
   vehicleCap,
 } from './billingPolicy';
 import { shouldNotifyOfStopRequest } from './requestRouting';
-import { buildExpoPushBatches, countTicketErrors, type ExpoPushOptions } from './expoPush';
 import { generateJoinCode, normalizeJoinCode, isOrgListed } from './joinCode';
 import { reinstateRejection } from './orgReview';
 import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
@@ -76,6 +75,7 @@ import {
   ssoUid,
   unverifiedEmailRejection,
 } from './authPolicy';
+import { buildExpoPushBatches, countTicketErrors, type ExpoPushOptions } from './expoPush';
 
 /**
  * Shuttler multi-tenant backend
