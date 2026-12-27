@@ -109,6 +109,22 @@ export function nextHeading(prevHeading: number | null, from: LatLng | null, to:
   return (turned % 360 + 360) % 360;
 }
 
+/** The app draws bus headings in steps of this many degrees (see drawnHeading). */
+export const HEADING_DRAW_STEP_DEG = 5;
+
+/**
+ * Heading to draw the app's bus icon at: `heading` rounded to
+ * HEADING_DRAW_STEP_DEG, in 0–360. App bus markers are snapshots, and a new
+ * angle means re-rasterizing the marker for a while (see bumpBusTracks in
+ * MapScreen). Eased turns and GPS noise nudge the heading by a degree or two
+ * on most updates, which no one can see on a 36 pt icon, so the marker only
+ * redraws when the drawn step changes.
+ */
+export function drawnHeading(heading: number): number {
+  const stepped = Math.round(heading / HEADING_DRAW_STEP_DEG) * HEADING_DRAW_STEP_DEG;
+  return (stepped % 360 + 360) % 360;
+}
+
 /** Updates further apart than this are a "catch-up" (see shouldJumpToPosition). */
 export const MAX_GLIDE_GAP_MS = 12_000;
 /** A catch-up that moved at least this far jumps instead of gliding. */

@@ -11,6 +11,8 @@ import {
   WRITE_MIN_INTERVAL_MS,
   polledGlideDurationMs,
   POLL_GLIDE_SLACK_MS,
+  drawnHeading,
+  HEADING_DRAW_STEP_DEG,
 } from '../src/utils/busMotion';
 
 const origin = { latitude: 38.6, longitude: -89.8 };
@@ -76,6 +78,33 @@ describe('nextHeading', () => {
     const nearlyNorthEast = { latitude: 38.601, longitude: -89.79977 };
     const h = nextHeading(350, origin, nearlyNorthEast)!;
     expect(h < 20 || h > 340).toBe(true);
+  });
+});
+
+describe('drawnHeading', () => {
+  it('rounds to the draw step', () => {
+    expect(HEADING_DRAW_STEP_DEG).toBe(5);
+    expect(drawnHeading(0)).toBe(0);
+    expect(drawnHeading(91.2)).toBe(90);
+    expect(drawnHeading(92.6)).toBe(95);
+  });
+
+  it('keeps a small eased turn on the same step, so the marker is not redrawn', () => {
+    expect(drawnHeading(88.4)).toBe(drawnHeading(90.9));
+  });
+
+  it('wraps around north into 0–360', () => {
+    expect(drawnHeading(358.9)).toBe(0);
+    expect(drawnHeading(1.4)).toBe(0);
+    expect(drawnHeading(-3)).toBe(355);
+    expect(drawnHeading(360)).toBe(0);
+  });
+
+  it('never strays more than half a step from the real heading', () => {
+    for (let h = 0; h < 360; h += 0.7) {
+      const delta = Math.abs(shortestAngleDelta(h, drawnHeading(h)));
+      expect(delta).toBeLessThanOrEqual(HEADING_DRAW_STEP_DEG / 2 + 1e-9);
+    }
   });
 });
 
