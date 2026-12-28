@@ -70,6 +70,7 @@ import {
 import { onAuthStateChanged } from 'firebase/auth';
 import { db, auth, firestoreReconnector } from '../firebase/firebaseconfig';
 import { isFeedStalled } from '../src/utils/firestoreReconnect';
+import { createBackgroundPauser } from '../src/utils/backgroundPause';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import * as Notifications from 'expo-notifications';
 import { showAlert } from '../src/utils/alerts';
@@ -1476,16 +1477,35 @@ export default function MapScreen() {
           message: (err as any)?.message,
         });
         // An errored listener is dead for good — attach a new one shortly.
-        if (mounted) resubscribeTimer = setTimeout(() => { if (mounted) subscribeBuses(); }, 5_000);
+        if (mounted) resubscribeTimer = setTimeout(() => { if (mounted && !busFeedPauser.isPaused()) subscribeBuses(); }, 5_000);
       },
     );
     };
     subscribeBuses();
 
+    // Detach the org-wide buses listener while the app sits in the
+    // background (Android keeps it running, billing a read per bus write for
+    // a map nobody sees) and re-attach on return. See backgroundPause.ts.
+    const busFeedPauser = createBackgroundPauser({
+      pause: () => {
+        if (resubscribeTimer) { clearTimeout(resubscribeTimer); resubscribeTimer = null; }
+        if (unsubBus) { unsubBus(); unsubBus = undefined; }
+        // Silence while paused isn't a stall: wait for the first new snapshot.
+        lastBusSnapshotMs = null;
+        expectingBusUpdates = false;
+      },
+      resume: () => {
+        if (mounted) subscribeBuses();
+      },
+    });
+    const busFeedAppStateSub = AppState.addEventListener('change', busFeedPauser.onAppStateChange);
+
     return () => {
       mounted = false;
       clearInterval(stallTimer);
       if (resubscribeTimer) clearTimeout(resubscribeTimer);
+      busFeedAppStateSub.remove();
+      busFeedPauser.dispose();
       if (unsubBus) unsubBus();
       if (locationSub) locationSub.remove();
       appStateSub.remove();
