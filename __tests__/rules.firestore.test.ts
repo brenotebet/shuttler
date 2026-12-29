@@ -548,6 +548,15 @@ describe("driver's side of a stop request", () => {
     }));
   });
 
+  it("can list only the open requests it holds, as Go Offline and Start Break do", async () => {
+    const reqCol = collection(as('driver'), 'orgs/emailOrg/stopRequests');
+    const isOpen = where('status', 'in', ['pending', 'accepted']);
+    await assertSucceeds(getDocs(query(reqCol, where('driverUid', '==', 'driver'), isOpen)));
+    await assertSucceeds(getDocs(query(reqCol, where('driverId', '==', 'driver'), isOpen)));
+    // A rider can't run the driver's query.
+    await assertFails(getDocs(query(collection(as('student'), 'orgs/emailOrg/stopRequests'), where('driverUid', '==', 'driver'), isOpen)));
+  });
+
   it('cancels as "No one here", skipped or offline', async () => {
     await assertSucceeds(updateDoc(req1(), {
       status: 'cancelled', cancelledReason: 'driver_no_show', cancelledAt: serverTimestamp(),
