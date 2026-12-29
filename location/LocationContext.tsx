@@ -119,8 +119,11 @@ async function assertDriverRole(uid: string, orgId: string) {
 async function cancelActiveStopRequestsForDriver(uid: string, orgId: string) {
   if (!orgId) return;
   const reqCol = collection(db, 'orgs', orgId, 'stopRequests');
-  const byDriverUid = await getDocs(query(reqCol, where('driverUid', '==', uid)));
-  const byDriverId = await getDocs(query(reqCol, where('driverId', '==', uid)));
+  // Only open requests: without the status filter this read every request
+  // the driver ever handled (each one a billed read) on every Go Offline.
+  const isOpen = where('status', 'in', ['pending', 'accepted']);
+  const byDriverUid = await getDocs(query(reqCol, where('driverUid', '==', uid), isOpen));
+  const byDriverId = await getDocs(query(reqCol, where('driverId', '==', uid), isOpen));
 
   const merged = [...byDriverUid.docs, ...byDriverId.docs];
   const seen = new Set<string>();
@@ -618,8 +621,10 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     // Cancel pending requests with driver_on_break reason
     try {
       const reqCol = collection(db, 'orgs', orgId, 'stopRequests');
-      const byDriverUid = await getDocs(query(reqCol, where('driverUid', '==', uid)));
-      const byDriverId = await getDocs(query(reqCol, where('driverId', '==', uid)));
+      // Only open requests, as in cancelActiveStopRequestsForDriver.
+      const isOpen = where('status', 'in', ['pending', 'accepted']);
+      const byDriverUid = await getDocs(query(reqCol, where('driverUid', '==', uid), isOpen));
+      const byDriverId = await getDocs(query(reqCol, where('driverId', '==', uid), isOpen));
       const merged = [...byDriverUid.docs, ...byDriverId.docs];
       const seen = new Set<string>();
       const active = merged.filter((snap) => {
