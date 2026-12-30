@@ -21,7 +21,7 @@ import { auth, db } from '../firebase/firebaseconfig';
 import { useOrg, Stop, Route, WeekSchedule, DaySchedule, DEFAULT_WEEK_SCHEDULE, BreakSettings } from '../src/org/OrgContext';
 import { useAuth } from '../src/auth/AuthProvider';
 import { startSamlLogin } from '../src/auth/startSamlLogin';
-import { extractTokenFromUrl } from '../src/auth/samlAuth';
+import { clearSamlCodeVerifier, extractTokenFromUrl, readSamlCodeVerifier } from '../src/auth/samlAuth';
 import { useFirstLoginOnboarding } from '../src/hooks/useFirstLoginOnboarding';
 import { useExternalCheckout } from '../src/hooks/useExternalCheckout';
 import { showToast } from '../src/components/Toast';
@@ -709,11 +709,13 @@ function AuthTab() {
       if (!samlToken) {
         throw new Error('SSO finished but no token came back — check the ACS URL your IdP is configured with.');
       }
+      const codeVerifier = await readSamlCodeVerifier();
       const res = await fetch(`${SHUTTLER_API_URL}/saml/${org.slug}/test-verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ samlToken }),
+        body: JSON.stringify({ samlToken, ...(codeVerifier ? { codeVerifier } : {}) }),
       });
+      await clearSamlCodeVerifier();
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? 'Test login failed');
       setTestStatus('passed');

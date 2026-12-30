@@ -6,6 +6,25 @@ import { auth } from '../../firebase/firebaseconfig';
 import { SHUTTLER_API_URL } from '../../config';
 
 const SAML_HANDOFF_STORAGE_KEY = 'samlHandoffToken';
+/** The code verifier of the SSO sign-in in progress (set by startSamlLogin). */
+export const SAML_CODE_VERIFIER_STORAGE_KEY = 'samlCodeVerifier';
+
+/**
+ * The code verifier for the backend's handoff check (backend/samlHandoff.ts),
+ * or null when this sign-in didn't create one. A token issued without a
+ * challenge ignores it.
+ */
+export async function readSamlCodeVerifier(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(SAML_CODE_VERIFIER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function clearSamlCodeVerifier() {
+  await SecureStore.deleteItemAsync(SAML_CODE_VERIFIER_STORAGE_KEY).catch(() => {});
+}
 
 function isInvalidOrExpiredTokenError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? '');
@@ -31,10 +50,11 @@ async function cacheToken(token: string) {
 }
 
 async function exchangeAndSignIn(token: string) {
+  const codeVerifier = await readSamlCodeVerifier();
   const response = await fetch(`${SHUTTLER_API_URL}/saml/exchange`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ samlToken: token }),
+    body: JSON.stringify({ samlToken: token, ...(codeVerifier ? { codeVerifier } : {}) }),
   });
 
   if (!response.ok) {
@@ -86,6 +106,7 @@ async function exchangeAndSignIn(token: string) {
  */
 export async function clearSamlSession() {
   await SecureStore.deleteItemAsync(SAML_HANDOFF_STORAGE_KEY);
+  await clearSamlCodeVerifier();
 }
 
 /**
@@ -125,11 +146,13 @@ export async function trySamlHandoffLogin(urlFromEvent?: string | null) {
     // clear the stale token so users can start a fresh SSO flow.
     if (usingCachedToken && isInvalidOrExpiredTokenError(error)) {
       await SecureStore.deleteItemAsync(SAML_HANDOFF_STORAGE_KEY);
+      await clearSamlCodeVerifier();
       return false;
     }
     throw error;
   }
 
   await SecureStore.deleteItemAsync(SAML_HANDOFF_STORAGE_KEY);
+  await clearSamlCodeVerifier();
   return true;
 }
