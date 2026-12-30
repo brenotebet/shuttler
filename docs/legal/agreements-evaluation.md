@@ -205,7 +205,7 @@ Record it in Shuttler as a `method: 'signed'` acceptance on McKendree's org, so 
 | Crash reports | `crashes`, Sentry | Stability | `sendDefaultPii` not set |
 | Admin audit log | `adminAuditLog` | Security | |
 
-**Retention: nothing is implemented.** There is no TTL policy, purge job or schedule. Account deletion (`DELETE /account`, `samlServer.ts:1849-1913`) leaves `feedback`, `driverSessions`, `boardingCounts`, `assistantUsage` and memberships in other orgs. Open PR #79 fixes the children subcollection. The DPA must not promise more than the code does, so either retention jobs ship with it (§10, phase 6) or the DPA describes deletion as on request, within N days, done by a process.
+**Retention: nothing is implemented.** There is no TTL policy, purge job or schedule. Account deletion (`DELETE /account`, `samlServer.ts:1849-1913`) leaves `feedback`, `driverSessions`, `boardingCounts`, `assistantUsage` and memberships in other orgs. Since PR #79 (merged Dec 27), a parent's child profiles are deleted when they delete their account or an admin removes them. The DPA must not promise more than the code does, so either retention jobs ship with it (§10, phase 6) or the DPA describes deletion as on request, within N days, done by a process.
 
 ### 4.2 Service providers actually used
 
