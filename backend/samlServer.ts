@@ -52,6 +52,7 @@ import { canEnablePublicMap, isPublicMapAllowed } from './publicMap';
 import { PublicMapFeed, type PublicMapSource } from './publicMapFeed';
 import { publicOrgFields } from './publicOrg';
 import { expiredAnnouncementIds } from './announcements';
+import { codeChallengeFromRelayState, handoffVerifierAccepted, relayStateWithCodeChallenge } from './samlHandoff';
 import { buildOrgReport, isUnconfirmedDriveBy, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
   carriedOverProfile,
@@ -215,6 +216,8 @@ type HandoffTokenPayload = {
   orgId: string;
   attributes: Record<string, unknown>;
   expiresAt: number;
+  /** SHA-256 of the app's code verifier (backend/samlHandoff.ts), when it sent one. */
+  codeChallenge: string | null;
 };
 
 const HANDOFF_TOKEN_TTL_MS = 5 * 60 * 1000;
@@ -226,12 +229,14 @@ async function issueHandoffToken(
   uid: string,
   orgId: string,
   attributes: Record<string, unknown>,
+  codeChallenge: string | null,
 ): Promise<string> {
   const token = crypto.randomBytes(32).toString('hex');
   await admin.firestore().collection(HANDOFF_TOKENS_COLLECTION).doc(token).set({
     uid,
     orgId,
     attributes,
+    codeChallenge,
     expiresAt: Date.now() + HANDOFF_TOKEN_TTL_MS,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
@@ -255,6 +260,7 @@ async function consumeHandoffToken(token: string): Promise<HandoffTokenPayload |
         orgId: data.orgId as string,
         attributes: (data.attributes ?? {}) as Record<string, unknown>,
         expiresAt: data.expiresAt as number,
+        codeChallenge: typeof data.codeChallenge === 'string' ? data.codeChallenge : null,
       };
     });
   } catch (err) {
@@ -842,10 +848,13 @@ app.get('/saml/:orgSlug/login', async (req: Request, res: Response) => {
     const returnTo =
       (req.query.relayState as string) || (req.query.returnTo as string) || '';
     const { context } = sp.createLoginRequest(idp, 'redirect');
+    // The app's code challenge rides in RelayState back to the ACS, which
+    // binds the handoff token to it (backend/samlHandoff.ts).
+    const relayState = relayStateWithCodeChallenge(returnTo, req.query.codeChallenge);
 
-    if (returnTo) {
+    if (relayState) {
       const joiner = context.includes('?') ? '&' : '?';
-      return res.redirect(`${context}${joiner}RelayState=${encodeURIComponent(returnTo)}`);
+      return res.redirect(`${context}${joiner}RelayState=${encodeURIComponent(relayState)}`);
     }
     return res.redirect(context);
   } catch (e: any) {
@@ -918,19 +927,21 @@ app.post('/saml/:orgSlug/acs', async (req: Request, res: Response) => {
       console.warn('SAML ACS: assertion has no validity window or AuthnInstant — replay check skipped', { orgId: config.orgId });
     }
 
-    const samlToken = await issueHandoffToken(uid, config.orgId, attributes);
-
     const relayState =
       normalizeString((req.body as any)?.RelayState) ||
       normalizeString((extract as any)?.relayState) ||
       '';
 
+    if (relayState && !ALLOWED_RELAY_PREFIXES.some((prefix) => relayState.startsWith(prefix))) {
+      console.error('SAML ACS: relay state rejected', { relayState });
+      return res.status(400).json({ error: 'RelayState destination is not permitted' });
+    }
+
+    // Bound to the app's code challenge when it sent one, so only the app
+    // that started this sign-in can exchange the token (backend/samlHandoff.ts).
+    const samlToken = await issueHandoffToken(uid, config.orgId, attributes, codeChallengeFromRelayState(relayState));
+
     if (relayState) {
-      const allowed = ALLOWED_RELAY_PREFIXES.some((prefix) => relayState.startsWith(prefix));
-      if (!allowed) {
-        console.error('SAML ACS: relay state rejected', { relayState });
-        return res.status(400).json({ error: 'RelayState destination is not permitted' });
-      }
       const joiner = relayState.includes('?') ? '&' : '?';
       return res.redirect(`${relayState}${joiner}samlToken=${encodeURIComponent(samlToken)}`);
     }
@@ -956,7 +967,11 @@ app.post('/saml/exchange', async (req: Request, res: Response) => {
   if (!samlToken) return res.status(400).json({ error: 'Missing SAML handoff token' });
 
   const payload = await consumeHandoffToken(String(samlToken));
-  if (!payload) return res.status(401).json({ error: 'Invalid or expired SAML handoff token' });
+  // A wrong verifier gets the same answer as a used token. The token is
+  // already consumed, so whoever intercepted it gets one try and no session.
+  if (!payload || !handoffVerifierAccepted(payload.codeChallenge, (req.body as any)?.codeVerifier)) {
+    return res.status(401).json({ error: 'Invalid or expired SAML handoff token' });
+  }
 
   const { uid: idpSubject, orgId, attributes } = payload;
   // Never use the IdP's subject as the Firebase uid directly — any org's IdP
@@ -1208,7 +1223,9 @@ app.post('/saml/:orgSlug/test-verify', async (req: Request, res: Response) => {
   if (!samlToken) return res.status(400).json({ error: 'Missing SAML handoff token' });
 
   const payload = await consumeHandoffToken(String(samlToken));
-  if (!payload) return res.status(401).json({ error: 'Invalid or expired SAML handoff token' });
+  if (!payload || !handoffVerifierAccepted(payload.codeChallenge, (req.body as any)?.codeVerifier)) {
+    return res.status(401).json({ error: 'Invalid or expired SAML handoff token' });
+  }
 
   const { email, displayName } = extractSamlProfile(payload.attributes);
 
