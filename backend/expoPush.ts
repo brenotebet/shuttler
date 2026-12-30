@@ -27,6 +27,22 @@ export type ExpoPushMessage = {
   data?: Record<string, string>;
 };
 
+/**
+ * Headers for a request to the Expo Push API. With Expo's "Enhanced Security
+ * for Push Notifications" on, Expo only sends a push that carries the
+ * project's access token, so a leaked device token (an admin reading member
+ * docs, a log, a browser extension) can't be used to send Shuttler-branded
+ * pushes from anywhere else. Without a token the headers are as before.
+ */
+export function expoPushHeaders(accessToken?: string | null): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'Accept-Encoding': 'gzip, deflate',
+    ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+  };
+}
+
 /** Drops anything that isn't an Expo push token and splits the rest into
  *  batches of at most EXPO_PUSH_BATCH_SIZE messages. */
 export function buildExpoPushBatches(

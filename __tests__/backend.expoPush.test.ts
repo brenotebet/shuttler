@@ -1,5 +1,5 @@
 // __tests__/backend.expoPush.test.ts
-import { buildExpoPushBatches, countTicketErrors, EXPO_PUSH_BATCH_SIZE } from '../backend/expoPush';
+import { buildExpoPushBatches, countTicketErrors, expoPushHeaders, EXPO_PUSH_BATCH_SIZE } from '../backend/expoPush';
 
 const token = (n: number) => `ExponentPushToken[${n}]`;
 
@@ -61,5 +61,22 @@ describe('countTicketErrors', () => {
     expect(countTicketErrors(null)).toEqual({});
     expect(countTicketErrors({})).toEqual({});
     expect(countTicketErrors({ data: 'nope' })).toEqual({});
+  });
+});
+
+describe('expoPushHeaders', () => {
+  it('sends the Expo access token when one is set', () => {
+    expect(expoPushHeaders('secret-token')).toEqual({
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Accept-Encoding': 'gzip, deflate',
+      'Authorization': 'Bearer secret-token',
+    });
+  });
+
+  it('sends no Authorization header without a token', () => {
+    expect(expoPushHeaders(null)).not.toHaveProperty('Authorization');
+    expect(expoPushHeaders(undefined)).not.toHaveProperty('Authorization');
+    expect(expoPushHeaders('')).not.toHaveProperty('Authorization');
   });
 });
