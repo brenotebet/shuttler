@@ -77,7 +77,7 @@ import {
   ssoUid,
   unverifiedEmailRejection,
 } from './authPolicy';
-import { buildExpoPushBatches, countTicketErrors, type ExpoPushOptions } from './expoPush';
+import { buildExpoPushBatches, countTicketErrors, expoPushHeaders, type ExpoPushOptions } from './expoPush';
 
 /**
  * Shuttler multi-tenant backend
@@ -1572,7 +1572,12 @@ app.get(
         .collection('users')
         .orderBy('createdAt', 'desc')
         .get();
-      const users = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      // The push token is a credential for messaging that member's phone, and
+      // no screen shows it, so it stays on the server.
+      const users = snap.docs.map((d) => {
+        const { expoPushToken: _pushToken, ...member } = d.data();
+        return { uid: d.id, ...member };
+      });
       return res.json(users);
     } catch (e) {
       console.error('List users error:', e);
@@ -3763,6 +3768,14 @@ app.post('/internal/orgs', requireInternal, async (req: Request, res: Response) 
  * Sends push notifications via the Expo Push API.
  * Batches up to 100 messages per request as required by Expo.
  */
+// Expo project access token for "Enhanced Security for Push Notifications"
+// (Expo dashboard → project → Credentials). Set it on Railway before turning
+// that setting on, or Expo rejects every push.
+const EXPO_ACCESS_TOKEN = process.env.EXPO_ACCESS_TOKEN || null;
+if (!EXPO_ACCESS_TOKEN) {
+  console.warn('[push] EXPO_ACCESS_TOKEN is not set; anyone holding a member\'s push token can send it notifications.');
+}
+
 async function sendExpoPushNotifications(
   tokens: string[],
   title: string,
@@ -3775,11 +3788,7 @@ async function sendExpoPushNotifications(
   for (const batch of buildExpoPushBatches(tokens, title, body, data, opts)) {
     const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Accept-Encoding': 'gzip, deflate',
-      },
+      headers: expoPushHeaders(EXPO_ACCESS_TOKEN),
       body: JSON.stringify(batch),
     });
     // Log failures (error codes only, never tokens) so they show up in
