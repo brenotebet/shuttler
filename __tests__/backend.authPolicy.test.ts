@@ -3,6 +3,7 @@
 // (POST /auth/social/complete and POST /auth/email/register).
 
 import {
+  authConfigSaveKind,
   carriedOverProfile,
   cleanDeclineReason,
   directAuthMethodRejection,
@@ -167,6 +168,29 @@ describe('carriedOverProfile', () => {
 
   it('returns nothing when there are no previous accounts', () => {
     expect(carriedOverProfile([])).toEqual({});
+  });
+});
+
+describe('authConfigSaveKind', () => {
+  it('saves only the domains when no authMethod is sent (super-admin "Allowed domains")', () => {
+    // An org on email sign-in can hold an unfinished SSO draft. Treating this
+    // as a switch to email used to delete that draft.
+    expect(authConfigSaveKind({})).toBe('domains_only');
+    expect(authConfigSaveKind({ samlConfig: { idpEntityId: 'x' } })).toBe('domains_only');
+  });
+
+  it('saves only the domains for saml without a samlConfig', () => {
+    expect(authConfigSaveKind({ authMethod: 'saml' })).toBe('domains_only');
+  });
+
+  it('saves the SAML config when one is sent', () => {
+    expect(authConfigSaveKind({ authMethod: 'saml', samlConfig: { idpEntityId: 'x' } })).toBe('saml');
+  });
+
+  it('switches to a direct method otherwise (dropping any SAML config)', () => {
+    for (const m of ['email', 'google', 'email+google', 'phone', null, 'bogus']) {
+      expect(authConfigSaveKind({ authMethod: m })).toBe('direct');
+    }
   });
 });
 

@@ -141,6 +141,23 @@ export function directAuthMethodRejection(authMethod: unknown): string | null {
     : `authMethod must be one of ${DIRECT_AUTH_METHODS.join(', ')} (or saml with a samlConfig).`;
 }
 
+export type AuthConfigSaveKind = 'domains_only' | 'saml' | 'direct';
+
+/**
+ * Which kind of save a POST /admin/orgs/:orgId/auth-config body asks for.
+ * - 'domains_only': no authMethod at all (the super-admin panel's "Allowed
+ *   domains"), or 'saml' without a samlConfig. Only allowedEmailDomains is
+ *   saved; the sign-in method and any SAML config are left alone, including
+ *   an unfinished SSO draft on an org that still signs in by email.
+ * - 'saml': save the SAML config, and activate it when asked.
+ * - 'direct': switch to email, Google or phone sign-in, which drops any SAML config.
+ */
+export function authConfigSaveKind(body: { authMethod?: unknown; samlConfig?: unknown }): AuthConfigSaveKind {
+  if (body.authMethod === undefined) return 'domains_only';
+  if (body.authMethod === 'saml') return body.samlConfig ? 'saml' : 'domains_only';
+  return 'direct';
+}
+
 /**
  * Cleans an admin-supplied allowed-domains list: lowercased, trimmed, a
  * leading "@" dropped, blanks and duplicates removed — so "@McKendree.edu "

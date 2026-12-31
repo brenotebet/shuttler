@@ -252,7 +252,6 @@ function OrgActions({ org, onChanged }: { org: OrgSummary; onChanged: () => void
           disabled={busy !== null}
           onClick={() => run('domains', () => updateAllowedDomains(
             org.orgId,
-            org.authMethod ?? 'email',
             domains.split(',').map((d) => d.trim().toLowerCase()).filter(Boolean),
           ))}
           className={`${btnCls} bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}

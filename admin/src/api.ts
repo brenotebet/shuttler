@@ -243,11 +243,14 @@ export async function resetAuthMethod(orgId: string): Promise<void> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `HTTP ${res.status}`);
 }
 
-export async function updateAllowedDomains(orgId: string, authMethod: string, allowedEmailDomains: string[]): Promise<void> {
+// Sends no authMethod, so the backend saves only the domains. Resending the
+// org's current method ('email') counted as switching to email sign-in, which
+// deletes the SAML config: a school's unfinished SSO draft with it.
+export async function updateAllowedDomains(orgId: string, allowedEmailDomains: string[]): Promise<void> {
   const res = await fetch(`${API}/admin/orgs/${orgId}/auth-config`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ authMethod, allowedEmailDomains }),
+    body: JSON.stringify({ allowedEmailDomains }),
   });
   if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `HTTP ${res.status}`);
 }
