@@ -54,6 +54,7 @@ import { publicOrgFields } from './publicOrg';
 import { expiredAnnouncementIds } from './announcements';
 import { buildOrgReport, isUnconfirmedDriveBy, parseReportRange, type ReportBoarding, type ReportFeedback, type ReportRequest } from './orgReport';
 import {
+  authConfigSaveKind,
   carriedOverProfile,
   cleanDeclineReason,
   directAuthMethodRejection,
@@ -2033,6 +2034,10 @@ app.post(
     const orgId = req.params.orgId as string;
     const orgSlug = (req as any).orgSlug as string;
     const { authMethod, samlConfig, allowedEmailDomains, activate } = req.body;
+    const saveKind = authConfigSaveKind({ authMethod, samlConfig });
+    if (authMethod === undefined && allowedEmailDomains === undefined) {
+      return res.status(400).json({ error: 'Send authMethod, allowedEmailDomains, or both.' });
+    }
 
     const update: Record<string, any> = {
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -2054,12 +2059,13 @@ app.post(
     let spEntityId: string | undefined;
     let acsUrl: string | undefined;
 
-    if (authMethod === 'saml' && !samlConfig) {
-      // Domains-only save for an SSO org (e.g. the super-admin panel's
-      // "Allowed domains"). This used to fall through to the branch below,
-      // which deleted samlConfig while leaving authMethod 'saml' — locking
-      // the whole org out. Never touch the SAML config or method here.
-    } else if (authMethod === 'saml' && samlConfig) {
+    if (saveKind === 'domains_only') {
+      // Domains-only save (e.g. the super-admin panel's "Allowed domains").
+      // This used to fall through to the branch below, which deleted
+      // samlConfig: for an SSO org that left authMethod 'saml' with no config
+      // (locking the whole org out), and for an org still on email it wiped
+      // the school's unfinished SSO draft. Never touch the SAML config or method here.
+    } else if (saveKind === 'saml') {
       acsUrl = `${API_BASE_URL}/saml/${orgSlug}/acs`;
       spEntityId = `${API_BASE_URL}/orgs/${orgId}`;
 
