@@ -93,6 +93,7 @@ import { isRouteActive, getNextOpenText, getTodayScheduleText, getRunsUntilText 
 import { getBusProgress, AT_STOP_METERS } from '../src/utils/busRoute';
 import { nextHeading, glideDurationMs, shouldJumpToPosition, drawnHeading } from '../src/utils/busMotion';
 import { pickRideBusId } from '../src/utils/rideBus';
+import { keepBusLocationsIfUnchanged } from '../src/utils/riderBusLocations';
 import {
   cameraFollowTarget,
   cameraModeAfterBusCardClosed,
@@ -1418,19 +1419,9 @@ export default function MapScreen() {
 
         // Only call setBusLocations when something actually changed — avoids
         // re-rendering all bus markers on every snapshot even for unchanged buses.
-        setBusLocations((prev) => {
-          const prevKeys = Object.keys(prev);
-          const nextKeys = Object.keys(newLocations);
-          if (prevKeys.length !== nextKeys.length) return newLocations;
-          for (const id of nextKeys) {
-            const p = prev[id];
-            const n = newLocations[id];
-            if (!p || p.latitude !== n.latitude || p.longitude !== n.longitude ||
-                p.isFresh !== n.isFresh || p.onBreak !== n.onBreak ||
-                p.occupancy !== n.occupancy || p.breakEndsAtMs !== n.breakEndsAtMs) return newLocations;
-          }
-          return prev; // nothing changed — keep same reference
-        });
+        // A parked bus's heartbeat (same position, new time) counts as a
+        // change, so it stays fresh — see riderBusLocations.ts.
+        setBusLocations((prev) => keepBusLocationsIfUnchanged(prev, newLocations));
 
         const newRouteIds: Record<string, string | null> = {};
         visibleBuses.forEach((bus: any) => { newRouteIds[bus.id] = bus.routeId ?? null; });
