@@ -136,11 +136,10 @@ function ProfileTab() {
   const [isSaving, setIsSaving] = useState(false);
 
   const handlePickLogo = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (perm.status !== 'granted') {
-      showToast('Allow photo library access to upload a logo.', 'error');
-      return;
-    }
+    // No media-library permission request: the system photo picker needs
+    // none (iOS 11+, and Android's picker). On Android 12 and lower, asking
+    // requested READ_EXTERNAL_STORAGE, which app.config.ts blocks, so the
+    // answer was always "denied" and admins could never pick a logo.
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
