@@ -16,6 +16,7 @@ import { OrgProvider } from './src/org/OrgContext';
 import { AccessibilityProvider } from './src/contexts/AccessibilityContext';
 import { usePushToken } from './src/hooks/usePushToken';
 import { useFirestoreForegroundRestart } from './src/hooks/useFirestoreForegroundRestart';
+import { notificationRoute, NOTIFICATION_ROUTE_WAIT_MS } from './src/utils/notificationRoute';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase/firebaseconfig';
 import * as Sentry from '@sentry/react-native';
@@ -100,39 +101,44 @@ function NotificationDeepLinker({ navigationRef }: { navigationRef: React.RefObj
   useEffect(() => {
     if (!lastResponse) return;
     const data = lastResponse.notification.request.content.data as
-      | Record<string, string>
+      | Record<string, unknown>
       | undefined;
     if (!data?.type) return;
 
-    const nav = navigationRef.current;
-    if (!nav?.isReady()) return;
-
-    switch (data.type) {
-      case 'new_request':
-        nav.navigate('DriverHome');
-        break;
-      case 'bus_arriving':
-      case 'bus_approaching':
-        nav.navigate('StudentHome', data.stopId
-          ? { screen: 'Map', params: { focusStopId: data.stopId, focusStopName: data.stopName } }
-          : undefined);
-        break;
-      case 'service_alert':
-        // Riders land on the live map, where the alert banner is showing.
-        // Drivers/admins don't have StudentHome in their stack — send them home.
-        if (nav.getRootState()?.routeNames?.includes('StudentHome')) {
-          nav.navigate('StudentHome');
-        } else {
+    // A tap that cold-starts the app arrives while the sign-in stack is still
+    // showing behind the loading overlay (auth and the member doc haven't
+    // resolved), so its screen doesn't exist yet. Try now, then again each
+    // time the navigation state changes, until the role's stack is mounted.
+    const tryNavigate = (): boolean => {
+      const nav = navigationRef.current;
+      if (!nav?.isReady()) return false;
+      const route = notificationRoute(data, nav.getRootState()?.routeNames ?? []);
+      if (!route) return false;
+      switch (route.name) {
+        case 'StudentHome':
+          nav.navigate('StudentHome', route.params);
+          break;
+        case 'DriverHome':
           nav.navigate('DriverHome');
-        }
-        break;
-      case 'request_cancelled':
-        nav.navigate('StudentHome');
-        break;
-      case 'request_completed':
-        nav.navigate('StudentHistory');
-        break;
+          break;
+        case 'StudentHistory':
+          nav.navigate('StudentHistory');
+          break;
+      }
+      return true;
+    };
+
+    if (tryNavigate()) return;
+
+    const unsubscribe = navigationRef.current?.addListener('state', () => {
+      if (tryNavigate()) stopWaiting();
+    });
+    const giveUp = setTimeout(stopWaiting, NOTIFICATION_ROUTE_WAIT_MS);
+    function stopWaiting() {
+      unsubscribe?.();
+      clearTimeout(giveUp);
     }
+    return stopWaiting;
   }, [lastResponse]);
 
   return null;
