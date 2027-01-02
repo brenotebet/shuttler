@@ -55,8 +55,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         'Shuttler uses your location to show your position on the shuttle map and find your nearest stop.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'Drivers share their location during an active shift so riders can track the shuttle in real time, including while the app is in the background.',
-      NSCameraUsageDescription:
-        'Shuttler uses the camera so org admins can take a photo to use as the organization logo.',
       NSPhotoLibraryUsageDescription: 'Allow Shuttler to access your photo library to upload an organization logo.',
       UIBackgroundModes: ['location', 'remote-notification'],
       ...(reversedIosClientId
@@ -107,7 +105,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // new EAS build, not an OTA update.
     ['expo-notifications', { mode: 'production', sounds: ['./assets/sounds/stop_request.wav'] }],
     ['expo-location'],
-    ['expo-image-picker'],
+    // Logos are only picked from the photo library (AdminOrgSetupScreen), so
+    // drop the camera and microphone: no CAMERA/RECORD_AUDIO on Android and
+    // no camera/microphone purpose strings on iOS.
+    ['expo-image-picker', { cameraPermission: false, microphonePermission: false }],
     ['expo-apple-authentication'],
   ],
   extra: {

@@ -54,8 +54,6 @@
       <key>NSAllowsLocalNetworking</key>
       <true/>
     </dict>
-    <key>NSCameraUsageDescription</key>
-    <string>Shuttler uses the camera so org admins can take a photo to use as the organization logo.</string>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
     <string>Drivers share their location during an active shift so riders can track the shuttle in real time, including while the app is in the background.</string>
     <key>NSLocationAlwaysUsageDescription</key>
